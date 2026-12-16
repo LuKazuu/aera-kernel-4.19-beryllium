@@ -180,11 +180,26 @@ int devfreq_add_devbw(struct device *dev)
 		return PTR_ERR(d->df);
 	}
 
-	if (!strcmp(dev_name(dev), "soc:qcom,cpubw"))
+	/*
+	 * SDM845 DTS (4.19) names these nodes qcom,cpu-cpu-llcc-bw and
+	 * qcom,cpu-llcc-ddr-bw under &soc with no reg property, so
+	 * of_device_make_bus_id() names the platform devices
+	 * "soc:qcom,cpu-cpu-llcc-bw" and "soc:qcom,cpu-llcc-ddr-bw".
+	 * The "soc:qcom,cpubw"/"soc:qcom,llccbw" spellings are the
+	 * Chimera 4.9 DTS names for the same devices; keep them as a
+	 * fallback so either DTS naming registers the boost device.
+	 */
+	if (!strcmp(dev_name(dev), "soc:qcom,cpu-cpu-llcc-bw") ||
+	    !strcmp(dev_name(dev), "soc:qcom,cpubw")) {
 		devfreq_register_boost_device(DEVFREQ_MSM_CPUBW, d->df);
+		dev_info(dev, "registered as CPUBW devfreq boost device\n");
+	}
 
-	if (!strcmp(dev_name(dev), "soc:qcom,llccbw"))
+	if (!strcmp(dev_name(dev), "soc:qcom,cpu-llcc-ddr-bw") ||
+	    !strcmp(dev_name(dev), "soc:qcom,llccbw")) {
 		devfreq_register_boost_device(DEVFREQ_MSM_LLCCBW, d->df);
+		dev_info(dev, "registered as LLCCBW devfreq boost device\n");
+	}
 
 	return 0;
 }

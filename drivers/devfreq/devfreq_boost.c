@@ -6,9 +6,10 @@
 #define pr_fmt(fmt) "devfreq_boost: " fmt
 
 #include <linux/devfreq_boost.h>
-#include <linux/fb.h>
 #include <linux/input.h>
+#include <linux/notifier.h>
 #include <linux/slab.h>
+#include <drm/drm_notifier.h>
 
 #include "governor.h"
 
@@ -28,7 +29,7 @@ struct boost_dev {
 
 struct df_boost_drv {
 	struct boost_dev devices[DEVFREQ_MAX];
-	struct notifier_block fb_notif;
+	struct notifier_block drm_notif;
 	bool screen_awake;
 };
 
@@ -240,17 +241,26 @@ static void devfreq_max_unboost(struct work_struct *work)
 	mutex_unlock(&df->lock);
 }
 
-static int fb_notifier_cb(struct notifier_block *nb,
-			  unsigned long action, void *data)
+static int drm_notifier_cb(struct notifier_block *nb,
+			   unsigned long action, void *data)
 {
-	struct df_boost_drv *d = container_of(nb, typeof(*d), fb_notif);
-	struct fb_event *evdata = data;
-	int *blank = evdata->data;
+	struct df_boost_drv *d = container_of(nb, typeof(*d), drm_notif);
+	struct drm_notify_data *evdata = data;
+	int *blank;
 
-	if (action != FB_EVENT_BLANK)
+	/*
+	 * The SDE display stack sends blank events through
+	 * drm_notifier_call_chain() (techpack/display/msm/dsi/dsi_drm.c,
+	 * dsi_display.c), not the fbdev notifier. Parse the early event
+	 * as soon as it occurs, like the original msm_drm notifier in
+	 * Chimera: boost on unblank, unboost on blank. LP1/LP2 (doze)
+	 * and POWERDOWN all count as screen off.
+	 */
+	if (action != DRM_EARLY_EVENT_BLANK || !evdata || !evdata->data)
 		return NOTIFY_OK;
 
-	d->screen_awake = *blank == FB_BLANK_UNBLANK;
+	blank = evdata->data;
+	d->screen_awake = *blank == DRM_BLANK_UNBLANK;
 	if (d->screen_awake) {
 		int i;
 
@@ -361,6 +371,9 @@ static int __init devfreq_boost_init(void)
 	if (!d)
 		return -ENOMEM;
 
+	/* Screen is on at boot; don't wait for the first blank cycle. */
+	d->screen_awake = true;
+
 	wq = alloc_workqueue("devfreq_boost_wq", WQ_HIGHPRI, 0);
 	if (!wq) {
 		ret = -ENOMEM;
@@ -392,11 +405,11 @@ static int __init devfreq_boost_init(void)
 		goto destroy_wq;
 	}
 
-	d->fb_notif.notifier_call = fb_notifier_cb;
-	d->fb_notif.priority = INT_MAX;
-	ret = fb_register_client(&d->fb_notif);
+	d->drm_notif.notifier_call = drm_notifier_cb;
+	d->drm_notif.priority = INT_MAX;
+	ret = drm_register_client(&d->drm_notif);
 	if (ret) {
-		pr_err("Failed to register fb notifier, err: %d\n", ret);
+		pr_err("Failed to register drm notifier, err: %d\n", ret);
 		goto unregister_handler;
 	}
 

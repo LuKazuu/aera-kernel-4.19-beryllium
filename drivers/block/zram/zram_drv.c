@@ -2082,6 +2082,10 @@ static int zram_add(void)
 	device_id = ret;
 
 	init_rwsem(&zram->init_lock);
+#ifdef CONFIG_ZRAM_DEDUP
+	/* Default on: ROM init does not write use_dedup before disksize. */
+	zram->use_dedup = true;
+#endif
 #ifdef CONFIG_ZRAM_WRITEBACK
 	spin_lock_init(&zram->wb_limit_lock);
 #endif
