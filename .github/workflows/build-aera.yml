@@ -42,9 +42,46 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git ak3
           cd ak3
-          sed -i 's/^device.name1=.*/device.name1=beryllium/' anykernel.sh
+          # AnyKernel3 ships with a Galaxy Nexus (tuna) example config; replace ALL of it.
+          sed -i 's|^kernel.string=.*|kernel.string=Aera kernel 4.19.325-Aera for POCO F1 (beryllium)|' anykernel.sh
           sed -i 's/^do.devicecheck=.*/do.devicecheck=1/' anykernel.sh
           sed -i 's/^do.modules=.*/do.modules=0/' anykernel.sh
+          sed -i 's/^do.systemless=.*/do.systemless=1/' anykernel.sh
+          sed -i 's/^device.name1=.*/device.name1=beryllium/' anykernel.sh
+          sed -i 's/^device.name2=.*/device.name2=/' anykernel.sh
+          sed -i 's/^device.name3=.*/device.name3=/' anykernel.sh
+          sed -i 's/^device.name4=.*/device.name4=/' anykernel.sh
+          sed -i 's/^device.name5=.*/device.name5=/' anykernel.sh
+          sed -i 's|^BLOCK=.*|BLOCK=/dev/block/bootdevice/by-name/boot;|' anykernel.sh
+          # drop the example ramdisk patches (init.tuna etc.); insert the kernel-line
+          # guard from the proven AKEDORE zip between dump_boot and write_boot
+          python3 - <<'PYEOF'
+          guard = '\n'.join([
+          'dump_boot;',
+          '',
+          '# kernel-line guard (from AKEDORE zip): refuse to flash on a non-4.19 ROM line.',
+          '# Our kernel reports 4.19.325-Aera; AKEDORE reports spoofed 5.10.245. Both are the 4.19 line.',
+          'kver=$(strings $split_img/kernel 2>/dev/null | grep -m1 \'^Linux version [0-9]\' | cut -d\' \' -f3);',
+          '[ -z "$kver" ] && kver=$(gzip -dc < $split_img/kernel 2>/dev/null | strings | grep -m1 \'^Linux version [0-9]\' | cut -d\' \' -f3);',
+          'case "$kver" in',
+          '  4.9.*) kline=4.9;;',
+          '  4.19.*|5.10.*) kline=4.19;;',
+          '  *) kline=;;',
+          'esac;',
+          'ui_print "- Kernel in boot: ${kver:-unknown}";',
+          'if [ -n "$kline" ] && [ "$kline" != "4.19" ]; then',
+          '  abort "! This zip is for 4.19 ROMs, this ROM is $kline.";',
+          'fi;',
+          '',
+          'ui_print "- Flashing Aera kernel";',
+          '',
+          ''])
+          s=open('anykernel.sh').read()
+          a=s.index('dump_boot;'); b=s.index('write_boot;')
+          open('anykernel.sh','w').write(s[:a]+guard+s[b:])
+          PYEOF
+          rm -f init.tuna init.tuna.rc fstab.tuna bootscript
+          grep -E '^(kernel.string|do\.|device.name|BLOCK=)' anykernel.sh
           cp ../out/arch/arm64/boot/Image.gz-dtb .
           zip -r9 ../Aera-beryllium-$(date +%Y%m%d).zip . -x '.git/*'
           cd ..
