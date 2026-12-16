@@ -7942,9 +7942,9 @@ static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 		bool known = true;
 
 		if (!strcmp(name, "top-app")) {
-			umin = 20; ls = 1;
-		} else if (!strcmp(name, "foreground")) {
 			umin = 10; ls = 1;
+		} else if (!strcmp(name, "foreground")) {
+			umin = 0; ls = 0;
 		} else if (!strcmp(name, "background") ||
 			   !strcmp(name, "system-background") ||
 			   !strcmp(name, "restricted")) {
