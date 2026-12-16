@@ -33,7 +33,7 @@ M="make -C $S -j$(nproc) O=$O ARCH=arm64 SUBARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clan
 export KCFLAGS="-Wno-error"
 export KBUILD_BUILD_USER=builder KBUILD_BUILD_HOST=localhost
 $M beryllium_defconfig
-"$S/scripts/config" --file "$S/$O/.config" --set-str LOCALVERSION "-Aera" -d FSOCIETY_GPU_AUTOBOOST -e KSU -d KSU_MANUAL_HOOK -e KSU_SUSFS \
+"$S/scripts/config" --file "$S/$O/.config" --set-str LOCALVERSION "-Aera" -e FSOCIETY_GPU_AUTOBOOST -e KSU -d KSU_MANUAL_HOOK -e KSU_SUSFS \
   -e KSU_SUSFS_SUS_PATH -e KSU_SUSFS_SUS_MOUNT -e KSU_SUSFS_SUS_KSTAT \
   -e KSU_SUSFS_SPOOF_UNAME -e KSU_SUSFS_ENABLE_LOG -e KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
   -e KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG -e KSU_SUSFS_OPEN_REDIRECT -e KSU_SUSFS_SUS_MAP \
