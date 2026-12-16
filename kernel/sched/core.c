@@ -7927,6 +7927,44 @@ static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 		sched_online_group(tg, parent);
 
 #ifdef CONFIG_UCLAMP_TASK_GROUP
+	/*
+	 * Aera: kernel-side uclamp defaults for the standard Android
+	 * cpuctl groups, applied at group creation so tuning works even
+	 * when ROM init writes no uclamp values (it may still write
+	 * SchedTune nodes, which no longer exist). ROM writes after
+	 * creation override these. Values follow Pixel/AOSP final
+	 * tuning (top-app min 10-30, background max 50), raised slightly
+	 * for SDM845 smoothness: top-app 20, foreground 10.
+	 */
+	if (css->cgroup && css->cgroup->kn && css->cgroup->kn->name) {
+		const char *name = css->cgroup->kn->name;
+		unsigned int umin = 0, umax = 100, ls = 0;
+		bool known = true;
+
+		if (!strcmp(name, "top-app")) {
+			umin = 20; ls = 1;
+		} else if (!strcmp(name, "foreground")) {
+			umin = 10; ls = 1;
+		} else if (!strcmp(name, "background") ||
+			   !strcmp(name, "system-background") ||
+			   !strcmp(name, "restricted")) {
+			umax = 50;
+		} else if (!strcmp(name, "dex2oat")) {
+			umax = 60;
+		} else {
+			known = false;
+		}
+		if (known) {
+			uclamp_se_set(&tg->uclamp_req[UCLAMP_MIN],
+				      umin * SCHED_CAPACITY_SCALE / 100, false);
+			uclamp_se_set(&tg->uclamp_req[UCLAMP_MAX],
+				      umax * SCHED_CAPACITY_SCALE / 100, false);
+			tg->uclamp_pct[UCLAMP_MIN] = umin * 100;
+			tg->uclamp_pct[UCLAMP_MAX] = umax * 100;
+			tg->latency_sensitive = ls;
+			static_branch_enable(&sched_uclamp_used);
+		}
+	}
 	/* Propagate the effective uclamp value for the new group */
 	mutex_lock(&uclamp_mutex);
 	rcu_read_lock();

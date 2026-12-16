@@ -45,7 +45,9 @@ $M beryllium_defconfig
   -e DEVFREQ_BOOST --set-val DEVFREQ_INPUT_BOOST_DURATION_MS 200 \
   --set-val DEVFREQ_WAKE_BOOST_DURATION_MS 1200 \
   --set-val DEVFREQ_MSM_CPUBW_BOOST_FREQ 8132 \
-  --set-val DEVFREQ_MSM_LLCCBW_BOOST_FREQ 3879
+  --set-val DEVFREQ_MSM_LLCCBW_BOOST_FREQ 3879 \
+  -e UCLAMP_TASK -e UCLAMP_TASK_GROUP --set-val UCLAMP_BUCKETS_COUNT 20 \
+  -e SCHED_BORE -d DEFAULT_FQ_CODEL -e DEFAULT_FQ
 $M olddefconfig
 $M
 ls -la "$S/$O/arch/arm64/boot/Image.gz-dtb"
