@@ -55,3 +55,14 @@ ccflags-$(CONFIG_ZINC_ARCH_ARM64) += -DCONFIG_ZINC_ARCH_ARM64
 ccflags-$(CONFIG_ZINC_ARCH_MIPS) += -DCONFIG_ZINC_ARCH_MIPS
 ccflags-$(CONFIG_ZINC_ARCH_MIPS64) += -DCONFIG_ZINC_ARCH_MIPS64
 ccflags-$(CONFIG_WIREGUARD_DEBUG) += -DCONFIG_ZINC_SELFTEST
+
+# Tree 4.19.325 already provides lib/crypto chacha20poly1305+poly1305;
+# rename zinc copies (API differs: sg_inplace takes simd_context) to avoid
+# duplicate symbols at link time.
+ccflags-y += -Dchacha20poly1305_encrypt=wg_chacha20poly1305_encrypt
+ccflags-y += -Dchacha20poly1305_encrypt_sg_inplace=wg_chacha20poly1305_encrypt_sg_inplace
+ccflags-y += -Dchacha20poly1305_decrypt=wg_chacha20poly1305_decrypt
+ccflags-y += -Dchacha20poly1305_decrypt_sg_inplace=wg_chacha20poly1305_decrypt_sg_inplace
+ccflags-y += -Dxchacha20poly1305_encrypt=wg_xchacha20poly1305_encrypt
+ccflags-y += -Dxchacha20poly1305_decrypt=wg_xchacha20poly1305_decrypt
+ccflags-y += -Dpoly1305_blocks_neon=wg_poly1305_blocks_neon

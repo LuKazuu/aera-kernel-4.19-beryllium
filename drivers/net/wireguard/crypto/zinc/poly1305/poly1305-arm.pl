@@ -124,7 +124,7 @@ poly1305_init:
 #if	__ARM_MAX_ARCH__>=7 && !defined(__KERNEL__)
 	tst	r12,#ARMV7_NEON		@ check for NEON
 # ifdef	__APPLE__
-	adr	r9,poly1305_blocks_neon
+	adr	r9,wg_poly1305_blocks_neon
 	adr	r11,poly1305_blocks
 #  ifdef __thumb2__
 	it	ne
@@ -143,7 +143,7 @@ poly1305_init:
 	addeq	r12,r11,#(poly1305_emit-.Lpoly1305_init)
 	addne	r12,r11,#(poly1305_emit_neon-.Lpoly1305_init)
 	addeq	r11,r11,#(poly1305_blocks-.Lpoly1305_init)
-	addne	r11,r11,#(poly1305_blocks_neon-.Lpoly1305_init)
+	addne	r11,r11,#(wg_poly1305_blocks_neon-.Lpoly1305_init)
 # endif
 # ifdef	__thumb2__
 	orr	r12,r12,#1	@ thumb-ify address
@@ -677,11 +677,11 @@ poly1305_init_neon:
 .size	poly1305_init_neon,.-poly1305_init_neon
 
 #ifdef __KERNEL__
-.globl	poly1305_blocks_neon
+.globl	wg_poly1305_blocks_neon
 #endif
-.type	poly1305_blocks_neon,%function
+.type	wg_poly1305_blocks_neon,%function
 .align	5
-poly1305_blocks_neon:
+wg_poly1305_blocks_neon:
 	ldr	ip,[$ctx,#36]		@ is_base2_26
 	ands	$len,$len,#-16
 	beq	.Lno_data_neon
@@ -1163,7 +1163,7 @@ poly1305_blocks_neon:
 	ldmia	sp!,{r4-r7}
 .Lno_data_neon:
 	ret					@ bx	lr
-.size	poly1305_blocks_neon,.-poly1305_blocks_neon
+.size	wg_poly1305_blocks_neon,.-wg_poly1305_blocks_neon
 
 #ifdef __KERNEL__
 .globl	poly1305_emit_neon

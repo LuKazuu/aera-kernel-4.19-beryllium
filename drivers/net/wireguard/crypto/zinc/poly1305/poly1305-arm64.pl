@@ -105,7 +105,7 @@ poly1305_init:
 	tst	w17,#ARMV7_NEON
 
 	adr	$d0,poly1305_blocks
-	adr	$r0,poly1305_blocks_neon
+	adr	$r0,wg_poly1305_blocks_neon
 	adr	$d1,poly1305_emit
 	adr	$r1,poly1305_emit_neon
 
@@ -298,13 +298,13 @@ __poly1305_splat:
 
 #if !defined(__KERNEL__) || defined(CONFIG_KERNEL_MODE_NEON)
 #ifdef	__KERNEL__
-.globl	poly1305_blocks_neon
+.globl	wg_poly1305_blocks_neon
 .globl	poly1305_emit_neon
 #endif
 
-.type	poly1305_blocks_neon,%function
+.type	wg_poly1305_blocks_neon,%function
 .align	5
-poly1305_blocks_neon:
+wg_poly1305_blocks_neon:
 	ldr	$is_base2_26,[$ctx,#24]
 	cmp	$len,#128
 	b.hs	.Lblocks_neon
@@ -881,7 +881,7 @@ poly1305_blocks_neon:
 .Lno_data_neon:
 	ldr	x29,[sp],#80
 	ret
-.size	poly1305_blocks_neon,.-poly1305_blocks_neon
+.size	wg_poly1305_blocks_neon,.-wg_poly1305_blocks_neon
 
 .type	poly1305_emit_neon,%function
 .align	5
