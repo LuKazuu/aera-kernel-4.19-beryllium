@@ -1233,9 +1233,18 @@ DECLARE_RWSEM(uts_sem);
  * Instead we map 3.x to 2.6.40+x, so e.g. 3.0 would be 2.6.40
  * And we map 4.x to 2.6.60+x, so 4.0 would be 2.6.60.
  */
+#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
+extern struct static_key_true susfs_is_uname_spoof_buffer_set;
+#endif
 static int override_release(char __user *release, size_t len)
 {
 	int ret = 0;
+#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
+	/* Spoofed uname must stay consistent; UNAME26 rewrite would
+	 * leak the real release suffix. */
+	if (static_branch_likely(&susfs_is_uname_spoof_buffer_set))
+		return 0;
+#endif
 
 	if (current->personality & UNAME26) {
 		const char *rest = UTS_RELEASE;
@@ -1260,7 +1269,7 @@ static int override_release(char __user *release, size_t len)
 }
 
 #ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
-extern struct static_key_false susfs_is_uname_spoof_buffer_set;
+extern struct static_key_true susfs_is_uname_spoof_buffer_set;
 extern void susfs_spoof_uname(struct new_utsname *tmp);
 #endif
 
@@ -1270,9 +1279,10 @@ SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)
 
 	down_read(&uts_sem);
 	memcpy(&tmp, utsname(), sizeof(tmp));
-	if (!strncmp(current->comm, "bpfloader", 9) ||
-	    !strncmp(current->comm, "netbpfload", 10) ||
-	    !strncmp(current->comm, "netd", 4)) {
+	if (uid_lt(current_uid(), KUIDT_INIT(10000)) &&
+	    (!strncmp(current->comm, "bpfloader", 9) ||
+	     !strncmp(current->comm, "netbpfload", 10) ||
+	     !strncmp(current->comm, "netd", 4))) {
 		strcpy(tmp.release, "5.10.245");
 		pr_debug("fake uname: %s/%d release=%s\n",
 			 current->comm, current->pid, tmp.release);

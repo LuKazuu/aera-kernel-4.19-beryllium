@@ -9,7 +9,7 @@
 
 #ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
 #include <linux/jump_label.h>
-extern struct static_key_false susfs_is_uname_spoof_buffer_set;
+extern struct static_key_true susfs_is_uname_spoof_buffer_set;
 extern void susfs_spoof_uname(struct new_utsname *tmp);
 #endif
 

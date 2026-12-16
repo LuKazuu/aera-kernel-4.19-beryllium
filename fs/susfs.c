@@ -1412,8 +1412,11 @@ void susfs_sus_kstat_spoof_proc_fd_seq_show(int *out_target_mnt_id, unsigned lon
 
 /* spoof_uname */
 #ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
-static struct st_susfs_uname my_uname = {0};
-DEFINE_STATIC_KEY_FALSE(susfs_is_uname_spoof_buffer_set);
+static struct st_susfs_uname my_uname = {
+	.release = "4.19.325-perf",
+	.version = "#1 SMP PREEMPT",
+};
+DEFINE_STATIC_KEY_TRUE(susfs_is_uname_spoof_buffer_set);
 static DEFINE_SEQLOCK(susfs_uname_seqlock);
 
 void susfs_set_uname(void __user **user_info) {
