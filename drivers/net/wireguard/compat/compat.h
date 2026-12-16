@@ -412,6 +412,7 @@ static inline u64 __compat_jiffies64_to_nsecs(u64 j)
 }
 #define jiffies64_to_nsecs __compat_jiffies64_to_nsecs
 #endif
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
 static inline u64 ktime_get_coarse_boottime_ns(void)
 {
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 17, 0)
@@ -422,6 +423,7 @@ static inline u64 ktime_get_coarse_boottime_ns(void)
 	return ktime_to_ns(ktime_get_coarse_boottime());
 #endif
 }
+#endif
 #endif
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 14, 0)
@@ -1136,23 +1138,6 @@ struct dst_cache_pcpu {
 	};
 };
 #define COMPAT_HAS_DEFINED_DST_CACHE_PCPU
-static inline void dst_cache_reset_now(struct dst_cache *dst_cache)
-{
-	int i;
-
-	if (!dst_cache->cache)
-		return;
-
-	dst_cache->reset_ts = jiffies;
-	for_each_possible_cpu(i) {
-		struct dst_cache_pcpu *idst = per_cpu_ptr(dst_cache->cache, i);
-		struct dst_entry *dst = idst->dst;
-
-		idst->cookie = 0;
-		idst->dst = NULL;
-		dst_release(dst);
-	}
-}
 #endif
 
 #if defined(ISUBUNTU1604) || defined(ISRHEL7)
