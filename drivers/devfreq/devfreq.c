@@ -313,8 +313,13 @@ int update_devfreq(struct devfreq *devfreq)
 	if (!devfreq->governor)
 		return -EINVAL;
 
+	if (devfreq->max_boost) {
+		freq = ULONG_MAX;
+		err = 0;
+	} else {
 	/* Reevaluate the proper frequency */
 	err = devfreq->governor->get_target_freq(devfreq, &freq);
+	}
 	if (err)
 		return err;
 
@@ -1226,6 +1231,10 @@ static ssize_t min_freq_store(struct device *dev, struct device_attribute *attr,
 			      const char *buf, size_t count)
 {
 	struct devfreq *df = to_devfreq(dev);
+
+	/* Minfreq is managed by devfreq_boost */
+	if (df->is_boost_device)
+		return count;
 	unsigned long value;
 	int ret;
 
