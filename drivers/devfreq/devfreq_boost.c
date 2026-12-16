@@ -10,6 +10,8 @@
 #include <linux/input.h>
 #include <linux/slab.h>
 
+#include "governor.h"
+
 struct boost_dev {
 	struct workqueue_struct *wq;
 	struct devfreq *df;
