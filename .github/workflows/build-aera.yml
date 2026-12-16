@@ -1,0 +1,59 @@
+name: Build Aera kernel (beryllium)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 1
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev \
+            build-essential gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
+            clang lld llvm zip curl git python3
+          clang --version | head -1
+
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: aera-beryllium
+          max-size: 2G
+
+      - name: Build
+        run: |
+          export PATH="/usr/lib/ccache:$PATH"
+          bash build_aera.sh
+
+      - name: Package AnyKernel3
+        run: |
+          git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git ak3
+          cd ak3
+          sed -i 's/^device.name1=.*/device.name1=beryllium/' anykernel.sh
+          sed -i 's/^do.devicecheck=.*/do.devicecheck=1/' anykernel.sh
+          sed -i 's/^do.modules=.*/do.modules=0/' anykernel.sh
+          cp ../out/arch/arm64/boot/Image.gz-dtb .
+          zip -r9 ../Aera-beryllium-$(date +%Y%m%d).zip . -x '.git/*'
+          cd ..
+          sha256sum Aera-beryllium-*.zip out/arch/arm64/boot/Image.gz-dtb
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aera-beryllium
+          path: |
+            Aera-beryllium-*.zip
+            out/arch/arm64/boot/Image.gz-dtb
