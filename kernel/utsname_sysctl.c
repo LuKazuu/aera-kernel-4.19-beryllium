@@ -15,12 +15,6 @@
 #include <linux/sysctl.h>
 #include <linux/wait.h>
 #include <linux/rwsem.h>
-#include <linux/string.h>
-#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
-#include <linux/jump_label.h>
-extern struct static_key_true susfs_is_uname_spoof_buffer_set;
-extern void susfs_spoof_uname(struct new_utsname *tmp);
-#endif
 
 #ifdef CONFIG_PROC_SYSCTL
 
@@ -57,20 +51,6 @@ static int proc_do_uts_string(struct ctl_table *table, int write,
 	 */
 	down_read(&uts_sem);
 	memcpy(tmp_data, get_uts(table), sizeof(tmp_data));
-#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
-	if (!write && static_branch_likely(&susfs_is_uname_spoof_buffer_set) &&
-	    (!strcmp(table->procname, "osrelease") ||
-	     !strcmp(table->procname, "version"))) {
-		struct new_utsname tmp;
-
-		memcpy(&tmp, utsname(), sizeof(tmp));
-		susfs_spoof_uname(&tmp);
-		strscpy(tmp_data,
-			!strcmp(table->procname, "osrelease") ?
-				tmp.release : tmp.version,
-			sizeof(tmp_data));
-	}
-#endif
 	up_read(&uts_sem);
 	r = proc_dostring(&uts_table, write, buffer, lenp, ppos);
 

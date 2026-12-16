@@ -828,14 +828,6 @@ static int symbol_valid(struct sym_entry *s)
 	if (ksu_susfs_symbol_hide) {
 		const char * const *p;
 
-		/* Prefix/substring match: also catches compiler suffixes
-		 * (ksu_foo.isra.0) and symbols missing from the exact list. */
-		if (strstr(sym_name, "ksu_") || strstr(sym_name, "susfs") ||
-		    strstr(sym_name, "kernelsu") ||
-		    strstr(sym_name, "ksud_") || strstr(sym_name, "supercall") ||
-		    strstr(sym_name, "magic_mount"))
-			return 0;
-
 		for (p = ksu_susfs_prefixes; *p; p++)
 			if (!strcmp(sym_name, *p))
 				return 0;
