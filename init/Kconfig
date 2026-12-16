@@ -1265,6 +1265,16 @@ config SCHED_TUNE
 
 	  If unsure, say N.
 
+config SCHED_TUNE_DUMMY
+	bool "Create dummy SCHEDTUNE nodes"
+	depends on SMP
+	depends on !SCHED_TUNE
+	help
+	  Create dummy schedtune cgroup nodes (boost/prefer_idle) that
+	  accept and discard writes.  Useful when uclamp replaces
+	  SchedTune but ROM init scripts still write to /dev/stune.
+	  This has no effect on scheduling.
+
 config SYSFS_DEPRECATED
 	bool "Enable deprecated sysfs features to support old userspace tools"
 	depends on SYSFS
