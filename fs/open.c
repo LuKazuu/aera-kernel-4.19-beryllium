@@ -35,7 +35,6 @@
 #include <linux/susfs_def.h>
 #endif
 
-extern void aera_trace_log(const char *op, const char *path, long ret);
 #include "internal.h"
 #include <trace/hooks/syscall_check.h>
 
@@ -1155,7 +1154,6 @@ long do_sys_open(int dfd, const char __user *filename, int flags, umode_t mode)
 			fd_install(fd, f);
 		}
 	}
-	aera_trace_log("open", tmp->name, fd);
 	putname(tmp);
 	return fd;
 }

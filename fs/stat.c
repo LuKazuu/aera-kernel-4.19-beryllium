@@ -23,11 +23,7 @@
 #include <linux/version.h>
 #include "internal.h"	/* filename_lookup() */
 #endif
-extern int aera_trace_uid;
-extern void aera_trace_log(const char *op, const char *path, long ret);
 #include <linux/uaccess.h>
-#include <linux/slab.h>
-#include <linux/limits.h>
 #include <asm/unistd.h>
 
 #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
@@ -234,7 +230,6 @@ int vfs_statx(int dfd, const char __user *filename, int flags,
 	      struct kstat *stat, u32 request_mask)
 {
 	struct path path;
-	char *trace_path = NULL;
 	int error = -EINVAL;
 	unsigned int lookup_flags = LOOKUP_FOLLOW | LOOKUP_AUTOMOUNT;
 #ifdef CONFIG_KSU_SUSFS
@@ -255,9 +250,6 @@ int vfs_statx(int dfd, const char __user *filename, int flags,
 		lookup_flags &= ~LOOKUP_AUTOMOUNT;
 	if (flags & AT_EMPTY_PATH)
 		lookup_flags |= LOOKUP_EMPTY;
-
-	if (aera_trace_uid && current_uid().val == (uid_t)aera_trace_uid)
-		trace_path = strndup_user(filename, PATH_MAX);
 
 retry:
 #ifdef CONFIG_KSU_SUSFS
@@ -287,11 +279,6 @@ orig_flow:
 		goto retry;
 	}
 out:
-	if (trace_path) {
-		aera_trace_log("stat", IS_ERR(trace_path) ? "(bad)" : trace_path, error);
-		if (!IS_ERR(trace_path))
-			kfree(trace_path);
-	}
 	return error;
 }
 EXPORT_SYMBOL(vfs_statx);

@@ -24,9 +24,6 @@
 #include <linux/swap.h>
 #include <linux/slab.h>
 #include <linux/sysctl.h>
-#include <linux/ratelimit.h>
-#include <linux/cred.h>
-#include <linux/sched.h>
 #include <linux/bitmap.h>
 #include <linux/signal.h>
 #include <linux/printk.h>
@@ -309,21 +306,6 @@ static int bpf_unpriv_handler(struct ctl_table *table, int write,
 	return ret;
 }
 #endif
-
-
-/* Aera DANA tracer: log open/stat paths for one uid, 0 = off */
-int aera_trace_uid;
-void aera_trace_log(const char *op, const char *path, long ret)
-{
-	static DEFINE_RATELIMIT_STATE(rs, HZ, 200);
-	if (!aera_trace_uid || current_uid().val != (uid_t)aera_trace_uid)
-		return;
-	if (__ratelimit(&rs))
-		pr_info("aera-trace: %s uid=%d comm=%s path=%s ret=%ld\n",
-			op, aera_trace_uid, current->comm,
-			path ? path : "(null)", ret);
-}
-EXPORT_SYMBOL(aera_trace_log);
 
 static struct ctl_table kern_table[];
 static struct ctl_table vm_table[];
@@ -941,13 +923,6 @@ static struct ctl_table kern_table[] = {
 	},
 #endif
 #ifdef CONFIG_PROC_SYSCTL
-	{
-		.procname	= "aera_trace_uid",
-		.data		= &aera_trace_uid,
-		.maxlen		= sizeof(int),
-		.mode		= 0600,
-		.proc_handler	= proc_dointvec,
-	},
 	{
 		.procname	= "tainted",
 		.maxlen 	= sizeof(long),
