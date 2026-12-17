@@ -2774,6 +2774,40 @@ static void smblib_reg_work(struct work_struct *work)
 #define PD_MICRO_7P5V	7500000
 #define PD_MICRO_8P5V	8500000
 #define PD_MICRO_9V		9000000
+
+/*
+ * Aera fast charge.
+ *
+ * The ROM thermal-engine throttles input current from xo_therm, which
+ * reads hot whenever the screen is on, even when the battery itself
+ * is cool. Below the battery temperature limit (default 45.0 C) the
+ * thermal-engine level is ignored so charging stays fast; at or
+ * above it the stock thermal-engine level applies unchanged.
+ * JEITA battery-current limits are not touched and stay above this.
+ * Set aera_fastchg_temp to 0 to disable (full stock behaviour).
+ */
+static int aera_fastchg_temp = 450;
+module_param(aera_fastchg_temp, int, 0644);
+MODULE_PARM_DESC(aera_fastchg_temp,
+	"Battery temp limit in deci-C below which thermal-engine ICL level is ignored (0 = stock)");
+
+static int aera_fastchg_level(struct smb_charger *chg, int level)
+{
+	union power_supply_propval batt_temp = {0, };
+
+	if (!aera_fastchg_temp || level == 0)
+		return level;
+
+	if (smblib_get_prop_from_bms(chg, POWER_SUPPLY_PROP_TEMP,
+				     &batt_temp) < 0)
+		return level;
+
+	if (batt_temp.intval < aera_fastchg_temp)
+		return 0;
+
+	return level;
+}
+
 static int smblib_therm_charging(struct smb_charger *chg)
 {
 	int thermal_icl_ua = 0;
@@ -2783,7 +2817,8 @@ static int smblib_therm_charging(struct smb_charger *chg)
 	if (chg->system_temp_level >= MAX_TEMP_LEVEL)
 		return 0;
 
-	level = is_bypass_active() ? 0 : chg->system_temp_level;
+	level = is_bypass_active() ? 0 :
+		aera_fastchg_level(chg, chg->system_temp_level);
 
 	/* PD keeps the PD table even when a PC port is reported to userspace as USB */
 	switch (chg->pd_active ? POWER_SUPPLY_TYPE_USB_PD : chg->usb_psy_desc.type) {
@@ -6369,6 +6404,12 @@ static void bms_update_work(struct work_struct *work)
 						bms_update_work);
 
 	smblib_suspend_on_debug_battery(chg);
+
+#if defined(CONFIG_MACH_XIAOMI_SDM845) && defined(CONFIG_THERMAL)
+	if (chg->typec_present && chg->system_temp_level > 0 &&
+	    chg->system_temp_level < chg->thermal_levels)
+		smblib_therm_charging(chg);
+#endif
 
 	if (chg->batt_psy)
 		power_supply_changed(chg->batt_psy);
