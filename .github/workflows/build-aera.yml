@@ -24,18 +24,41 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev \
             build-essential gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
-            clang lld llvm zip curl git python3
-          clang --version | head -1
+            zip curl git python3 xz-utils zstd
+
+      # Neutron Clang 24, pinned to catalogue build 06092026
+      # (Clang 24.0.0git, LLVM f42c87ba). AntMan is the official
+      # Neutron-Toolchains manager; -S=<tag> syncs that exact build
+      # instead of floating on latest.
+      - name: Neutron Clang 24 (pinned 06092026)
+        run: |
+          mkdir -p "$HOME/toolchains/neutron-clang"
+          cd "$HOME/toolchains/neutron-clang"
+          curl -fsSLO "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman"
+          chmod +x antman
+          ./antman -S=06092026
+          ./bin/clang --version | head -1
+          ./bin/clang --version | grep -q "clang version 24" || { echo "Neutron Clang is not v24"; exit 1; }
+          ./bin/ld.lld --version | head -1
 
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: aera-beryllium
+          # Separate key: objects from Ubuntu Clang 18 must not be
+          # reused for Neutron Clang 24.
+          key: aera-beryllium-neutron24
           max-size: 2G
 
       - name: Build
         run: |
-          export PATH="/usr/lib/ccache:$PATH"
+          # ccache wrappers first so clang goes through ccache, then
+          # Neutron bin so the real clang/ld.lld/llvm-* are Neutron's.
+          # CLANG_DIR is intentionally not exported: build_aera.sh
+          # prepends $CLANG_DIR/bin, which would shadow the ccache
+          # wrapper and silently disable ccache.
+          export PATH="/usr/lib/ccache:$HOME/toolchains/neutron-clang/bin:$PATH"
+          which clang ld.lld
+          clang --version | head -1
           bash build_aera.sh
 
       - name: Package AnyKernel3
