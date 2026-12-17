@@ -2572,6 +2572,28 @@ void kgsl_pwrctrl_close(struct kgsl_device *device)
 	_close_clks(device);
 }
 
+/*
+ * Aera: with the devfreq "performance" governor selected, performance
+ * means performance -- keep the GPU ACTIVE at the maximum clock
+ * instead of letting it nap/slumber and clock-gate to the lowest
+ * level when idle. Only applies while that governor is chosen; the
+ * default msm-adreno-tz path is unchanged, and system suspend
+ * (KGSL_STATE_SUSPEND) is still honoured so screen-off can sleep.
+ *
+ * governor_name is read locklessly on purpose: taking devfreq->lock
+ * while holding device->mutex would invert the lock order used by
+ * update_devfreq() -> kgsl_devfreq_target(). A governor switch racing
+ * this read can at worst delay the behaviour change by one idle
+ * timeout, which the re-armed idle timer then corrects.
+ */
+static bool kgsl_pwrctrl_performance_governor(struct kgsl_device *device)
+{
+	struct devfreq *df = device->pwrscale.devfreqptr;
+
+	return df && !strncmp(df->governor_name, DEVFREQ_GOV_PERFORMANCE,
+				DEVFREQ_NAME_LEN);
+}
+
 /**
  * kgsl_idle_check() - Work function for GPU interrupts and idle timeouts.
  * @device: The device
@@ -2590,6 +2612,22 @@ void kgsl_idle_check(struct work_struct *work)
 	mutex_lock(&device->mutex);
 
 	requested_state = device->requested_state;
+
+	if (requested_state != KGSL_STATE_SUSPEND &&
+	    (device->state == KGSL_STATE_ACTIVE ||
+	     device->state == KGSL_STATE_NAP) &&
+	    kgsl_pwrctrl_performance_governor(device)) {
+		/* Performance governor: no nap/slumber, stay clocked. */
+		if (device->state == KGSL_STATE_NAP)
+			kgsl_pwrctrl_change_state(device, KGSL_STATE_ACTIVE);
+		kgsl_pwrctrl_request_state(device, KGSL_STATE_NONE);
+		mod_timer(&device->idle_timer, jiffies +
+			max_t(unsigned long,
+			      device->pwrctrl.interval_timeout, HZ / 10));
+		kgsl_pwrscale_update(device);
+		mutex_unlock(&device->mutex);
+		return;
+	}
 
 	if ((requested_state != KGSL_STATE_NONE) &&
 		(device->state == KGSL_STATE_ACTIVE
@@ -2643,7 +2681,14 @@ void kgsl_timer(struct timer_list *t)
 	struct kgsl_device *device = from_timer(device, t, idle_timer);
 
 	if (device->requested_state != KGSL_STATE_SUSPEND) {
-		kgsl_pwrctrl_request_state(device, KGSL_STATE_SLUMBER);
+		/*
+		 * Performance governor keeps the GPU clocked at max;
+		 * idle_check re-arms this timer and wakes from NAP.
+		 * Switching governor away restores slumber on the
+		 * next timeout.
+		 */
+		if (!kgsl_pwrctrl_performance_governor(device))
+			kgsl_pwrctrl_request_state(device, KGSL_STATE_SLUMBER);
 		/* Have work run in a non-interrupt context. */
 		kgsl_schedule_work(&device->idle_check_ws);
 	}
@@ -3227,7 +3272,8 @@ void kgsl_active_count_put(struct kgsl_device *device)
 
 	if (atomic_dec_and_test(&device->active_cnt)) {
 		bool nap_on = !(device->pwrctrl.ctrl_flags &
-			BIT(KGSL_PWRFLAGS_NAP_OFF));
+			BIT(KGSL_PWRFLAGS_NAP_OFF)) &&
+			!kgsl_pwrctrl_performance_governor(device);
 		if (nap_on && device->state == KGSL_STATE_ACTIVE &&
 			device->requested_state == KGSL_STATE_NONE) {
 			kgsl_pwrctrl_request_state(device, KGSL_STATE_NAP);
