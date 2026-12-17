@@ -20,7 +20,6 @@
 #include <linux/gfp.h>
 #include <linux/kernel_stat.h>
 #include <linux/swap.h>
-#include <linux/fsociety.h>
 #include <linux/pagemap.h>
 #include <linux/init.h>
 #include <linux/highmem.h>
@@ -4913,11 +4912,11 @@ static ssize_t store_enable(struct kobject *kobj, struct kobj_attribute *attr,
 		return -EINVAL;
 
 	/*
-	 * fsociety: Oplus init.oplus.nandswap.sh turns MGLRU off on every kernel without its Ezr zram; keep the core
-	 * on unless fsociety.mglru_lock=0
+	 * Aera: Oplus init.oplus.nandswap.sh turns MGLRU off on every
+	 * kernel without its Ezr zram; keep the core on.
 	 */
-	if (fsociety_mglru_locked() && !(caps & BIT(LRU_GEN_CORE))) {
-		pr_info("fsociety: keeping MGLRU on (%s tried to turn it off)\n", current->comm);
+	if (!(caps & BIT(LRU_GEN_CORE))) {
+		pr_info("keeping MGLRU on (%s tried to turn it off)\n", current->comm);
 		caps |= BIT(LRU_GEN_CORE);
 	}
 
