@@ -16,16 +16,6 @@
 static int devfreq_performance_func(struct devfreq *df,
 				    unsigned long *freq)
 {
-	struct devfreq_dev_status stat;
-
-	/*
-	 * Poll the device status even though the target is always
-	 * max: drivers such as kgsl only refresh their busy-time
-	 * statistics from get_dev_status, so without this the
-	 * reported GPU usage stays frozen at 0 under performance.
-	 */
-	df->profile->get_dev_status(df->dev.parent, &stat);
-
 	/*
 	 * target callback should be able to get floor value as
 	 * said in devfreq.h
@@ -49,26 +39,6 @@ static int devfreq_performance_handler(struct devfreq *devfreq,
 	 * Without this, performance only locks the maximum once
 	 * and silently stays at the wake-up level afterwards.
 	 */
-	switch (event) {
-	case DEVFREQ_GOV_START:
-		devfreq_monitor_start(devfreq);
-		break;
-	case DEVFREQ_GOV_STOP:
-		devfreq_monitor_stop(devfreq);
-		break;
-	case DEVFREQ_GOV_SUSPEND:
-		devfreq_monitor_suspend(devfreq);
-		break;
-	case DEVFREQ_GOV_RESUME:
-		devfreq_monitor_resume(devfreq);
-		break;
-	case DEVFREQ_GOV_INTERVAL:
-		devfreq_interval_update(devfreq, (unsigned int *)data);
-		break;
-	default:
-		break;
-	}
-
 	if (event == DEVFREQ_GOV_START || event == DEVFREQ_GOV_RESUME) {
 		mutex_lock(&devfreq->lock);
 		ret = update_devfreq(devfreq);
