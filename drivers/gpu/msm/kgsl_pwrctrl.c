@@ -1110,6 +1110,19 @@ static ssize_t pmqos_active_latency_show(struct device *dev,
 		device->pwrctrl.pm_qos_active_latency);
 }
 
+/*
+ * Refresh busy statistics on read: they only update from
+ * get_dev_status, which non-polling governors (performance)
+ * never call, freezing reported usage at 0. Refreshing here
+ * runs only when a manager reads the node, never at boot.
+ */
+static void kgsl_refresh_busy_stats(struct device *dev)
+{
+	struct devfreq_dev_status stat;
+
+	kgsl_devfreq_get_dev_status(dev, &stat);
+}
+
 static ssize_t gpubusy_show(struct device *dev,
 				struct device_attribute *attr, char *buf)
 {
@@ -1117,6 +1130,7 @@ static ssize_t gpubusy_show(struct device *dev,
 	struct kgsl_device *device = dev_get_drvdata(dev);
 	struct kgsl_clk_stats *stats = &device->pwrctrl.clk_stats;
 
+	kgsl_refresh_busy_stats(dev);
 	ret = scnprintf(buf, PAGE_SIZE, "%7d %7d\n",
 			stats->busy_old, stats->total_old);
 	if (!test_bit(KGSL_PWRFLAGS_AXI_ON, &device->pwrctrl.power_flags)) {
@@ -1328,6 +1342,7 @@ static ssize_t gpu_busy_percentage_show(struct device *dev,
 	struct kgsl_clk_stats *stats = &device->pwrctrl.clk_stats;
 	unsigned int busy_percent = 0;
 
+	kgsl_refresh_busy_stats(dev);
 	if (stats->total_old != 0)
 		busy_percent = (stats->busy_old * 100) / stats->total_old;
 
