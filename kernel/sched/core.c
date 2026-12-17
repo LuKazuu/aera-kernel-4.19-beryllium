@@ -763,12 +763,12 @@ unsigned int sysctl_sched_uclamp_util_max = SCHED_CAPACITY_SCALE;
  * least this UCLAMP_MIN regardless of cpuctl group -- including tasks
  * in the root group (SurfaceFlinger, SystemUI on ROMs that only place
  * them in schedtune/cpuset), which group floors never reach. Group
- * UCLAMP_MAX still caps it (e.g. dex2oat). Default 20, writable
+ * UCLAMP_MAX still caps it. Default 50, writable
  * at runtime (0 disables): nothing is locked against ROM/manager
  * tuning. This replaces the CPU input boost floors: one mechanism
  * owns the CPU frequency floor.
  */
-static unsigned int aera_uclamp_min = 10;
+static unsigned int aera_uclamp_min = 50;
 module_param(aera_uclamp_min, uint, 0644);
 
 /* All clamps are required to be less or equal than these values */
@@ -7956,14 +7956,15 @@ static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 	 * when ROM init writes no uclamp values (it may still write
 	 * SchedTune nodes, which no longer exist). ROM writes after
 	 * creation override these. Aera global tuning: every group
-	 * min 10 max 100 (dex2oat max 60), latency_sensitive only
+	 * min 50 max 100 for every group including dex2oat,
+	 * latency_sensitive only
 	 * for top-app/foreground placement. The global floor in
 	 * uclamp_tg_restrict() covers root-group tasks too, so the
-	 * same 10/100 applies on any ROM.
+	 * same 50/100 applies on any ROM.
 	 */
 	if (css->cgroup && css->cgroup->kn && css->cgroup->kn->name) {
 		const char *name = css->cgroup->kn->name;
-		unsigned int umin = 10, umax = 100, ls = 0;
+		unsigned int umin = 50, umax = 100, ls = 0;
 		bool known = true;
 
 		if (!strcmp(name, "top-app")) {
@@ -7975,7 +7976,7 @@ static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 			   !strcmp(name, "restricted")) {
 			umax = 100;
 		} else if (!strcmp(name, "dex2oat")) {
-			umax = 60;
+			/* no special tuning: same 50/100 as every group */
 		} else {
 			known = false;
 		}
