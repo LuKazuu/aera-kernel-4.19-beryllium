@@ -1278,7 +1278,7 @@ static int sugov_init(struct cpufreq_policy *policy)
 
 	/* Aera balance: rise fast, fall after 8ms to avoid stutter/heat */
 	tunables->up_rate_limit_us = 0;
-	tunables->down_rate_limit_us = 8000;
+	tunables->down_rate_limit_us = 4000;
 	tunables->hispeed_load = DEFAULT_HISPEED_LOAD;
 	tunables->hispeed_freq = 0;
 

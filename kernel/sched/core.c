@@ -768,7 +768,7 @@ unsigned int sysctl_sched_uclamp_util_max = SCHED_CAPACITY_SCALE;
  * tuning. This replaces the CPU input boost floors: one mechanism
  * owns the CPU frequency floor.
  */
-static unsigned int aera_uclamp_min = 20;
+static unsigned int aera_uclamp_min = 10;
 module_param(aera_uclamp_min, uint, 0644);
 
 /* All clamps are required to be less or equal than these values */
@@ -7956,14 +7956,14 @@ static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 	 * when ROM init writes no uclamp values (it may still write
 	 * SchedTune nodes, which no longer exist). ROM writes after
 	 * creation override these. Aera global tuning: every group
-	 * min 20 max 100 (dex2oat max 60), latency_sensitive only
+	 * min 10 max 100 (dex2oat max 60), latency_sensitive only
 	 * for top-app/foreground placement. The global floor in
 	 * uclamp_tg_restrict() covers root-group tasks too, so the
-	 * same 20/100 applies on any ROM.
+	 * same 10/100 applies on any ROM.
 	 */
 	if (css->cgroup && css->cgroup->kn && css->cgroup->kn->name) {
 		const char *name = css->cgroup->kn->name;
-		unsigned int umin = 20, umax = 100, ls = 0;
+		unsigned int umin = 10, umax = 100, ls = 0;
 		bool known = true;
 
 		if (!strcmp(name, "top-app")) {
