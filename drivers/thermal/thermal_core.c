@@ -68,7 +68,17 @@ struct screen_monitor sm;
 
 #if defined(CONFIG_MACH_XIAOMI_SDM845)
 static struct device thermal_message_dev;
-static atomic_t switch_mode = ATOMIC_INIT(10);
+/*
+ * Thermal profile announced to the ROM thermal-engine via
+ * thermal_message/sconfig; see the sconfig comment below for the
+ * full story. 10 = "nolimits" in thermal-engine-sdm845-map.conf,
+ * kept as Aera's deliberate choice (2026-12-17): the CPU is not
+ * capped just because the phone gets warm. Write 0 to the sconfig
+ * node at runtime to fall back to the vendor default profile.
+ */
+#define AERA_THERMAL_PROFILE_NOLIMITS	10
+#define AERA_THERMAL_PROFILE_VENDOR	0
+static atomic_t switch_mode = ATOMIC_INIT(AERA_THERMAL_PROFILE_NOLIMITS);
 static atomic_t temp_state = ATOMIC_INIT(0);
 static char boost_buf[128];
 #endif
@@ -1727,14 +1737,37 @@ thermal_sconfig_store(struct device *dev,
 		return ret;
 
 	atomic_set(&switch_mode, val);
+	/* Apply right away instead of waiting for the periodic re-announce. */
+	sysfs_notify(&thermal_message_dev.kobj, NULL, "sconfig");
+	pr_info("Thermal: sconfig profile set to %d\n", val);
 	return len;
 }
 
 /*
- * Xiaomi thermal-engine starts on profile 0 (the vendor default, big cores capped from 35C xo_therm)
- * and re-reads sconfig only on an inotify modify event, which nothing sends on non-MIUI ROMs.
- * Announce the selected profile (default 10 = nolimits in thermal-engine-sdm845-map.conf) every
- * 30s, so it applies after boot and after a thermal-engine restart; an unchanged value is ignored.
+ * Aera thermal profile (sconfig), kept deliberately -- not leftover
+ * tuning. Xiaomi thermal-engine starts on profile 0 (the vendor
+ * default, big cores capped from ~35C xo_therm) and re-reads sconfig
+ * only on an inotify modify event, which nothing sends on non-MIUI
+ * ROMs. Announce the selected profile (default 10 = nolimits in
+ * thermal-engine-sdm845-map.conf) every 30s, so it applies after
+ * boot and after a thermal-engine restart; an unchanged value is
+ * ignored by thermal-engine.
+ *
+ * Aera chose to keep nolimits (2026-12-17): sustained CPU speed
+ * matters more than the vendor's early cap; the inherited
+ * measurement was +55% sustained CPU with xo_therm around 51C.
+ * Scope note: the kernel only announces the profile number. What
+ * profile 10 limits is defined by the ROM's (encrypted)
+ * thermal-engine-sdm845-nolimits.conf, so from the kernel side the
+ * verified effect is the CPU cap being lifted; whether that ROM
+ * profile also lifts GPU limits cannot be read from the config
+ * file and is not claimed here.
+ *
+ * This does not remove the hard safety nets, which live elsewhere
+ * and stay untouched: the SoC thermal zones (115/125C trips in
+ * sdm845-thermal.dtsi), LMH DCVS, and JEITA charging limits.
+ * Runtime override: echo 0 > .../thermal_message/sconfig for the
+ * vendor profile, echo 10 to come back to nolimits.
  */
 static void sconfig_notify_fn(struct work_struct *work);
 static DECLARE_DEFERRABLE_WORK(sconfig_notify_work, sconfig_notify_fn);
