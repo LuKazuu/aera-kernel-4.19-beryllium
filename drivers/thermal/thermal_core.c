@@ -32,6 +32,10 @@
 #if defined(CONFIG_MACH_XIAOMI_SDM845) && defined(CONFIG_DRM)
 #include <drm/drm_notifier.h>
 #endif
+#if defined(CONFIG_MACH_XIAOMI_SDM845)
+#include <linux/cpufreq.h>
+#include <linux/workqueue.h>
+#endif
 
 MODULE_AUTHOR("Zhang Rui");
 MODULE_DESCRIPTION("Generic thermal management sysfs support");
@@ -80,6 +84,41 @@ static struct device thermal_message_dev;
 static atomic_t switch_mode = ATOMIC_INIT(AERA_THERMAL_PROFILE_VENDOR);
 static atomic_t temp_state = ATOMIC_INIT(0);
 static char boost_buf[128];
+
+/*
+ * Aera thermal (2026-12-17): below the threshold there is no
+ * thermal-engine CPU cap at all; above it stock caps apply.
+ * Universal in-kernel, unlike the ROM sconfig profile: a
+ * CPUFREQ_ADJUST notifier running after msm_performance raises
+ * policy->max back to cpuinfo.max_freq while cool, covering both
+ * scaling_max_freq and msm_performance cpu_max_freq writes.
+ * Kernel thermal zones (cpu_cooling, CPUFREQ_INCOMPATIBLE), LMH
+ * and JEITA still apply above this. Sensor: xo_therm board
+ * thermistor (quiet_therm fallback), millidegrees -- the same
+ * sensor the vendor profile capped the big cluster from ~35 C.
+ * aera_thermal_temp = 0 disables this and restores stock.
+ */
+static int aera_thermal_temp = 52000;
+static atomic_t aera_thermal_hot = ATOMIC_INIT(1);
+static void aera_thermal_work_fn(struct work_struct *work);
+static DECLARE_DELAYED_WORK(aera_thermal_work, aera_thermal_work_fn);
+
+static int aera_thermal_temp_set(const char *buf,
+				 const struct kernel_param *kp)
+{
+	int ret = param_set_int(buf, kp);
+
+	if (!ret)
+		schedule_delayed_work(&aera_thermal_work, 0);
+	return ret;
+}
+
+static const struct kernel_param_ops aera_thermal_temp_ops = {
+	.set = aera_thermal_temp_set,
+	.get = param_get_int,
+};
+module_param_cb(aera_thermal_temp, &aera_thermal_temp_ops,
+		&aera_thermal_temp, 0644);
 #endif
 
 /*
@@ -1813,6 +1852,60 @@ thermal_board_sensor_temp_show(struct device *dev,
 static DEVICE_ATTR(board_sensor_temp, 0444,
 		   thermal_board_sensor_temp_show, NULL);
 
+static int aera_thermal_cpufreq_notify(struct notifier_block *nb,
+				       unsigned long val, void *data)
+{
+	struct cpufreq_policy *policy = data;
+
+	if (val != CPUFREQ_ADJUST || atomic_read(&aera_thermal_hot))
+		return NOTIFY_OK;
+
+	/* Cool: no thermal-engine cap, whatever was written. */
+	policy->max = policy->cpuinfo.max_freq;
+	return NOTIFY_OK;
+}
+
+static struct notifier_block aera_thermal_cpufreq_nb = {
+	.notifier_call = aera_thermal_cpufreq_notify,
+	/* After msm_performance/cpu-boost (priority 0). */
+	.priority = -10,
+};
+
+static void aera_thermal_work_fn(struct work_struct *work)
+{
+	static const char * const zones[] = { "xo_therm", "quiet_therm" };
+	struct thermal_zone_device *tz;
+	int i, temp = 0, hot = 1, cpu;
+
+	if (atomic_read(&in_suspend))
+		goto reschedule;
+
+	if (aera_thermal_temp > 0) {
+		for (i = 0; i < ARRAY_SIZE(zones); i++) {
+			tz = thermal_zone_get_zone_by_name(zones[i]);
+			if (!IS_ERR(tz) &&
+			    !thermal_zone_get_temp(tz, &temp) &&
+			    temp > -40000) {
+				hot = temp > aera_thermal_temp;
+				break;
+			}
+		}
+	}
+	/* No sensor reading: hot stays 1, stock caps apply. */
+
+	if (atomic_xchg(&aera_thermal_hot, hot) != hot) {
+		pr_info("Thermal: Aera thermal %s (xo_therm %d mC, limit %d mC)\n",
+			hot ? "hot, stock caps" : "cool, no CPU cap",
+			temp, aera_thermal_temp);
+		for_each_online_cpu(cpu)
+			cpufreq_update_policy(cpu);
+	}
+
+reschedule:
+	schedule_delayed_work(&aera_thermal_work,
+			      msecs_to_jiffies(2000));
+}
+
 static int create_thermal_message_node(void) {
 	int ret = 0;
 
@@ -1933,6 +2026,10 @@ static int __init thermal_init(void)
 	if (result)
 		pr_warn("Thermal: create thermal message node failed, return %d\n",
 			result);
+
+	cpufreq_register_notifier(&aera_thermal_cpufreq_nb,
+				  CPUFREQ_POLICY_NOTIFIER);
+	schedule_delayed_work(&aera_thermal_work, 0);
 
 #if defined(CONFIG_MACH_XIAOMI_SDM845) && defined(CONFIG_DRM)
 	sm.thermal_notifier.notifier_call = screen_state_for_thermal_callback;
