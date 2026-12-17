@@ -11,8 +11,6 @@
 #include <linux/pm_runtime.h>
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
-#include <linux/fsociety.h>
-#include <linux/moduleparam.h>
 #include <linux/devfreq.h>
 #include <linux/thermal.h>
 
@@ -808,10 +806,6 @@ static ssize_t max_pwrlevel_store(struct device *dev,
 		level = pwr->min_pwrlevel;
 
 	pwr->max_pwrlevel = level;
-#ifdef CONFIG_FSOCIETY_TUNER
-	/* a manual ceiling wins until the next fsociety.profile write */
-	pwr->fsoc_manual = true;
-#endif
 
 	/* Update the current level using the new limit */
 	kgsl_pwrctrl_pwrlevel_change(device, pwr->active_pwrlevel);
@@ -1606,202 +1600,6 @@ void kgsl_pwrctrl_uninit_sysfs(struct kgsl_device *device)
  * Track the amount of time the gpu is on vs the total system time.
  * Regularly update the percentage of busy time displayed by sysfs.
  */
-#ifdef CONFIG_FSOCIETY_TUNER
-/*
- * fsociety GPU ceiling (see drivers/misc/fsociety_tuner.c): eco = 596 MHz, game = top level, balanced = the DT
- * qcom,fsociety-max-freq level (stock 710 MHz) lifted to the top level while a game keeps the GPU pinned at that
- * ceiling: FSOC_BOOST_WINDOWS busy windows (>= 1 s of GPU-on time each, see kgsl_pwrctrl_busy_time) at >=
- * gpu_boost_busy %, dropped after FSOC_UNBOOST_WINDOWS windows under FSOC_UNBOOST_BUSY % or at screen off.
- * No boost while the ROM's power HAL keeps devfreq max_freq below the top level. Thermal (thermal_pwrlevel) still
- * caps on top of all of it. gpu_boosted is only written with device->mutex held.
- *
- * Aera: the devfreq "performance" governor wins over this ceiling, just
- * as it wins over nap/slumber below -- performance means the top level
- * (802 MHz), not the balanced 710 MHz ceiling. Eco/balanced/game with
- * any other governor (default msm-adreno-tz) are unchanged, a manual
- * max_pwrlevel write still wins until the next profile write, and
- * thermal still caps on top. Applied from the busy-window sample and
- * from kgsl_idle_check(), which already runs on the re-armed idle
- * timer under performance, so a governor switch lands within one
- * idle timeout instead of waiting for a busy window that idle
- * performance (usage ~1%) would never produce.
- */
-static bool kgsl_pwrctrl_performance_governor(struct kgsl_device *device);
-#undef MODULE_PARAM_PREFIX
-#define MODULE_PARAM_PREFIX "fsociety."
-
-/* Aera: 3 busy windows (~3s pinned at ceiling) instead of 6, so the
- * ceiling lifts sooner in recents/game; busy threshold unchanged. */
-#define FSOC_BOOST_WINDOWS	3
-#define FSOC_UNBOOST_WINDOWS	10
-#define FSOC_UNBOOST_BUSY	50
-
-static struct kgsl_device *fsoc_gpu;
-static bool gpu_autoboost = IS_ENABLED(CONFIG_FSOCIETY_GPU_AUTOBOOST);
-static unsigned int gpu_boost_busy = 80; /* Aera: balance, boost earlier */
-static bool gpu_boosted;
-static atomic_t fsoc_force = ATOMIC_INIT(0);
-static atomic_t fsoc_drop = ATOMIC_INIT(0);
-module_param(gpu_autoboost, bool, 0644);
-module_param(gpu_boost_busy, uint, 0644);
-module_param(gpu_boosted, bool, 0444);
-
-static unsigned int fsoc_ceiling(struct kgsl_device *device)
-{
-	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
-
-	/* performance governor: top level, whatever the profile says */
-	if (kgsl_pwrctrl_performance_governor(device))
-		return 0;
-
-	switch (fsociety_profile()) {
-	case FSOC_ECO:
-		return pwr->fsoc_eco_level;
-	case FSOC_GAME:
-		return 0;
-	default:
-		return READ_ONCE(gpu_boosted) ? 0 : pwr->fsoc_std_level;
-	}
-}
-
-/* devfreq max_freq set by userspace (power HAL GPUMaxFreq) when it is below the top level, else 0 */
-static unsigned long fsoc_devfreq_cap(struct kgsl_device *device)
-{
-	struct devfreq *df = device->pwrscale.devfreqptr;
-	unsigned long max = df ? READ_ONCE(df->max_freq) : 0;
-
-	return max && max < device->pwrctrl.pwrlevels[0].gpu_freq ? max : 0;
-}
-
-static void fsoc_gpu_apply(struct work_struct *work)
-{
-	struct kgsl_device *device = READ_ONCE(fsoc_gpu);
-	struct kgsl_pwrctrl *pwr;
-	unsigned long cap;
-	unsigned int level, mhz, target;
-	bool perf;
-
-	if (!device)
-		return;
-	pwr = &device->pwrctrl;
-
-	mutex_lock(&device->mutex);
-	if (atomic_xchg(&fsoc_force, 0))
-		pwr->fsoc_manual = false;
-	if (atomic_xchg(&fsoc_drop, 0) || !fsociety_screen_on())
-		WRITE_ONCE(gpu_boosted, false);
-	level = min(fsoc_ceiling(device), pwr->min_pwrlevel);
-	if (!pwr->fsoc_manual && level != pwr->max_pwrlevel) {
-		perf = kgsl_pwrctrl_performance_governor(device);
-		target = pwr->active_pwrlevel;
-
-		pwr->max_pwrlevel = level;
-		cap = fsoc_devfreq_cap(device);
-		if (perf) {
-			/*
-			 * The performance governor only re-evaluates on
-			 * start/resume, and its start evaluation already
-			 * ran against the old ceiling, so lifting the
-			 * ceiling alone would leave the clock at 710 MHz.
-			 * Move to the ceiling level now, still honouring
-			 * a devfreq max_freq cap from the power HAL;
-			 * thermal is applied inside pwrlevel_change.
-			 */
-			target = level;
-			while (cap && target < pwr->min_pwrlevel &&
-			       pwr->pwrlevels[target].gpu_freq > cap)
-				target++;
-		}
-		kgsl_pwrctrl_pwrlevel_change(device, target);
-		mhz = pwr->pwrlevels[level].gpu_freq / 1000000;
-		if (cap && cap < pwr->pwrlevels[level].gpu_freq)
-			pr_info("fsociety: gpu ceiling %u MHz, held at %lu MHz by devfreq max_freq\n",
-				mhz, cap / 1000000);
-		else
-			pr_info("fsociety: gpu ceiling %u MHz%s\n", mhz,
-				perf ? " (performance governor)" :
-				READ_ONCE(gpu_boosted) ? " (game boost)" : "");
-	}
-	mutex_unlock(&device->mutex);
-}
-static DECLARE_WORK(fsoc_gpu_work, fsoc_gpu_apply);
-
-/*
- * Queue a ceiling re-apply if max_pwrlevel no longer matches the
- * ceiling (governor switched to/from performance, profile changed
- * under a min_pwrlevel hold, ...). Called with device->mutex held
- * from kgsl_idle_check(); the work itself takes the mutex, so this
- * only queues. A manual max_pwrlevel is left alone.
- */
-static void fsoc_gpu_ceiling_sync(struct kgsl_device *device)
-{
-	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
-
-	if (device != READ_ONCE(fsoc_gpu) || pwr->fsoc_manual)
-		return;
-	if (pwr->max_pwrlevel != min(fsoc_ceiling(device), pwr->min_pwrlevel))
-		queue_work(system_wq, &fsoc_gpu_work);
-}
-
-void fsociety_kgsl_update(bool force)
-{
-	if (!READ_ONCE(fsoc_gpu))
-		return;
-	if (force) {
-		atomic_set(&fsoc_drop, 1);
-		atomic_set(&fsoc_force, 1);
-	}
-	/* screen off drops the boost in fsoc_gpu_apply, under the mutex */
-	queue_work(system_wq, &fsoc_gpu_work);
-}
-
-/* called with device->mutex held, once per busy window */
-static void fsoc_gpu_sample(struct kgsl_device *device, u64 busy, u64 total)
-{
-	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
-	bool boosted = READ_ONCE(gpu_boosted);
-	unsigned int pct;
-
-	if (device != fsoc_gpu || pwr->fsoc_manual)
-		return;
-
-	/* a min_pwrlevel hold can keep a ceiling change from landing: retry it */
-	if (pwr->max_pwrlevel != min(fsoc_ceiling(device), pwr->min_pwrlevel))
-		queue_work(system_wq, &fsoc_gpu_work);
-
-	if (!total || !fsociety_screen_on() || fsociety_profile() != FSOC_BALANCED ||
-	    (!boosted && (!READ_ONCE(gpu_autoboost) || fsoc_devfreq_cap(device)))) {
-		pwr->fsoc_hi = pwr->fsoc_lo = 0;
-		return;
-	}
-
-	pct = div64_u64(busy * 100, total);
-	if (!boosted) {
-		/* pinned at the balanced ceiling and still busy: a game, not a scroll */
-		if (pct >= READ_ONCE(gpu_boost_busy) && pwr->active_pwrlevel <= pwr->fsoc_std_level)
-			pwr->fsoc_hi++;
-		else
-			pwr->fsoc_hi = 0;
-		if (pwr->fsoc_hi < FSOC_BOOST_WINDOWS)
-			return;
-	} else {
-		if (pct < FSOC_UNBOOST_BUSY)
-			pwr->fsoc_lo++;
-		else
-			pwr->fsoc_lo = 0;
-		if (pwr->fsoc_lo < FSOC_UNBOOST_WINDOWS)
-			return;
-	}
-
-	pwr->fsoc_hi = pwr->fsoc_lo = 0;
-	WRITE_ONCE(gpu_boosted, !boosted);
-	queue_work(system_wq, &fsoc_gpu_work);
-}
-#else
-static inline void fsoc_gpu_sample(struct kgsl_device *device, u64 busy, u64 total) { }
-static inline void fsoc_gpu_ceiling_sync(struct kgsl_device *device) { }
-#endif
-
 void kgsl_pwrctrl_busy_time(struct kgsl_device *device, u64 time, u64 busy)
 {
 	struct kgsl_clk_stats *stats = &device->pwrctrl.clk_stats;
@@ -1819,7 +1617,6 @@ void kgsl_pwrctrl_busy_time(struct kgsl_device *device, u64 time, u64 busy)
 	stats->busy = 0;
 
 	trace_kgsl_gpubusy(device, stats->busy_old, stats->total_old);
-	fsoc_gpu_sample(device, stats->busy_old, stats->total_old);
 }
 EXPORT_SYMBOL(kgsl_pwrctrl_busy_time);
 
@@ -2370,7 +2167,6 @@ static bool pwrlevel_uses_ib(struct msm_bus_scale_pdata *bus_scale_table,
 int kgsl_pwrctrl_init(struct kgsl_device *device)
 {
 	int i, k, m, n = 0, result, freq;
-	u32 max_freq;
 	struct platform_device *pdev = device->pdev;
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
 	struct device_node *gpu_cfg_node;
@@ -2406,23 +2202,6 @@ int kgsl_pwrctrl_init(struct kgsl_device *device)
 	pwr->min_pwrlevel = pwr->num_pwrlevels - 2;
 	pwr->thermal_pwrlevel = 0;
 	pwr->thermal_pwrlevel_floor = pwr->min_pwrlevel;
-
-	/* fsociety: the standard dtb caps the GPU at stock 710 MHz; the OC dtb leaves this out (802 MHz) */
-	if (!of_property_read_u32(pdev->dev.of_node, "qcom,fsociety-max-freq", &max_freq))
-		while (pwr->max_pwrlevel < pwr->min_pwrlevel &&
-		       pwr->pwrlevels[pwr->max_pwrlevel].gpu_freq > max_freq)
-			pwr->max_pwrlevel++;
-
-#ifdef CONFIG_FSOCIETY_TUNER
-	pwr->fsoc_std_level = pwr->max_pwrlevel;
-	pwr->fsoc_eco_level = 0;
-	while (pwr->fsoc_eco_level < pwr->min_pwrlevel &&
-	       pwr->pwrlevels[pwr->fsoc_eco_level].gpu_freq > 596000000)
-		pwr->fsoc_eco_level++;
-	/* boot profile from the cmdline (fsociety.profile=) */
-	pwr->max_pwrlevel = min(fsoc_ceiling(device), pwr->min_pwrlevel);
-	WRITE_ONCE(fsoc_gpu, device);
-#endif
 
 	pwr->wakeup_maxpwrlevel = 0;
 
@@ -2668,16 +2447,6 @@ void kgsl_idle_check(struct work_struct *work)
 	mutex_lock(&device->mutex);
 
 	requested_state = device->requested_state;
-
-	/*
-	 * A governor switch to/from performance changes the fsociety
-	 * ceiling; idle_check already runs on the re-armed timer
-	 * under performance and on the slumber timeout after leaving
-	 * it, so sync the ceiling here in both directions. Suspend
-	 * is left alone: the ceiling is re-synced on wake.
-	 */
-	if (requested_state != KGSL_STATE_SUSPEND)
-		fsoc_gpu_ceiling_sync(device);
 
 	if (requested_state != KGSL_STATE_SUSPEND &&
 	    (device->state == KGSL_STATE_ACTIVE ||

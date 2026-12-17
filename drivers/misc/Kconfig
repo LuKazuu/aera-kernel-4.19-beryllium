@@ -666,20 +666,11 @@ source "drivers/misc/fpr_FingerprintCard/Kconfig"
 source "drivers/misc/qrc/Kconfig"
 config FSOCIETY_TUNER
 	bool "fsociety power profiles for the POCO F1"
-	depends on CPU_FREQ && QCOM_KGSL=y && MACH_XIAOMI_SDM845
+	depends on CPU_FREQ && MACH_XIAOMI_SDM845
 	default y
 	help
-	  Eco / balanced / game profiles (GPU and CPU ceilings), CPU ceilings while the screen is off,
-	  a game boost that lifts the balanced GPU ceiling only while the GPU stays pinned at it, and an
+	  Eco / balanced / game profiles (CPU ceilings), CPU ceilings while the screen is off, and an
 	  MGLRU lock. Knobs in /sys/module/fsociety/parameters, boot default fsociety.profile=N.
-
-config FSOCIETY_GPU_AUTOBOOST
-	bool "Game boost on by default (AKEDORE AutoBoost build)"
-	depends on FSOCIETY_TUNER
-	default y
-	help
-	  Boot default of fsociety.gpu_autoboost. n = Standard build: the balanced profile stays at the
-	  710 MHz ceiling until gpu_autoboost is set to 1 (or the game profile is picked).
 
 endmenu
 

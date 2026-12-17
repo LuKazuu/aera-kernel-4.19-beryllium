@@ -2,10 +2,11 @@
 /*
  * fsociety tuner: power profiles for the POCO F1 (SDM845: cpu0-3 silver, cpu4-7 gold).
  *
- * profile=0 eco      GPU ceiling 596 MHz, CPU ceilings while the screen is on (eco_*_khz)
- * profile=1 balanced GPU ceiling = DT qcom,fsociety-max-freq (stock 710 MHz), lifted to the top level only while a
- *                    game keeps the GPU pinned at that ceiling (kgsl_pwrctrl.c gpu_autoboost); default
- * profile=2 game     GPU ceiling = top level
+ * profile=0 eco      CPU ceilings while the screen is on (eco_*_khz)
+ * profile=1 balanced no CPU ceiling; default
+ * profile=2 game     no CPU ceiling
+ * The GPU is not capped here: kgsl max_pwrlevel stays at the top level
+ * and the devfreq governor (msm-adreno-tz / performance) decides.
  * Screen off (any profile): CPU ceilings so_*_khz for background work (screen_off_cap=N disables).
  * These are ceilings only: thermal-engine and the kernel thermal zones stay in charge on top of them.
  * Knobs in /sys/module/fsociety/parameters/, boot default via fsociety.profile=N on the kernel cmdline. UMRSRN.
@@ -36,16 +37,6 @@ static bool ready;
 
 static const char * const names[] = { "eco", "balanced", "game" };
 
-int fsociety_profile(void)
-{
-	return READ_ONCE(profile);
-}
-
-bool fsociety_screen_on(void)
-{
-	return READ_ONCE(screen_on);
-}
-
 bool fsociety_mglru_locked(void)
 {
 	return READ_ONCE(mglru_lock);
@@ -71,12 +62,11 @@ static void update_fn(struct work_struct *work)
 }
 static DECLARE_WORK(update_work, update_fn);
 
-static void kick(bool force)
+static void kick(void)
 {
 	if (!READ_ONCE(ready))
 		return;
 	queue_work(system_wq, &update_work);
-	fsociety_kgsl_update(force);
 }
 
 static int cpufreq_cb(struct notifier_block *nb, unsigned long val, void *data)
@@ -127,7 +117,7 @@ static int drm_cb(struct notifier_block *nb, unsigned long val, void *data)
 
 	if (on != READ_ONCE(screen_on)) {
 		WRITE_ONCE(screen_on, on);
-		kick(false);
+		kick();
 	}
 
 	return NOTIFY_OK;
@@ -149,7 +139,7 @@ static int set_profile(const char *val, const struct kernel_param *kp)
 	WRITE_ONCE(profile, p);
 	if (READ_ONCE(ready))
 		pr_info("profile %s\n", names[p]);
-	kick(true);
+	kick();
 	return 0;
 }
 
@@ -164,7 +154,7 @@ static int set_uint(const char *val, const struct kernel_param *kp)
 	int ret = param_set_uint(val, kp);
 
 	if (!ret)
-		kick(false);
+		kick();
 	return ret;
 }
 
@@ -182,7 +172,7 @@ static int set_bool(const char *val, const struct kernel_param *kp)
 	int ret = param_set_bool(val, kp);
 
 	if (!ret)
-		kick(false);
+		kick();
 	return ret;
 }
 
@@ -224,7 +214,7 @@ static int __init fsociety_tuner_init(void)
 	if (!proc_create_single("cpumaxfreq", 0444, NULL, cpumaxfreq_show))
 		pr_err("/proc/cpumaxfreq failed\n");
 	WRITE_ONCE(ready, true);
-	kick(false);
+	kick();
 	pr_info("profile %s, screen-off cap %u/%u kHz, mglru_lock %d\n", names[profile],
 		so_little_khz, so_big_khz, mglru_lock);
 	return 0;
