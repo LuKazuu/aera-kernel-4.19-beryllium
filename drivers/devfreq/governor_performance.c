@@ -32,7 +32,14 @@ static int devfreq_performance_handler(struct devfreq *devfreq,
 {
 	int ret = 0;
 
-	if (event == DEVFREQ_GOV_START) {
+	/*
+	 * Re-evaluate on resume as well as start: drivers such as
+	 * kgsl suspend devfreq every time the device sleeps and
+	 * resume it on wake, without restarting the governor.
+	 * Without this, performance only locks the maximum once
+	 * and silently stays at the wake-up level afterwards.
+	 */
+	if (event == DEVFREQ_GOV_START || event == DEVFREQ_GOV_RESUME) {
 		mutex_lock(&devfreq->lock);
 		ret = update_devfreq(devfreq);
 		mutex_unlock(&devfreq->lock);
