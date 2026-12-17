@@ -1857,7 +1857,16 @@ static int aera_thermal_cpufreq_notify(struct notifier_block *nb,
 {
 	struct cpufreq_policy *policy = data;
 
-	if (val != CPUFREQ_ADJUST || atomic_read(&aera_thermal_hot))
+	/*
+	 * Handle CPUFREQ_INCOMPATIBLE too: cpu_cooling runs there
+	 * after our CPUFREQ_ADJUST raise and clips policy->max
+	 * again (observed capped at 1689/1843/2092 under 100%
+	 * load on device). Priority -10 runs after cpu_cooling
+	 * (priority 0), so while cool the final max is restored.
+	 * Above the threshold hot=1 and stock caps stand.
+	 */
+	if ((val != CPUFREQ_ADJUST && val != CPUFREQ_INCOMPATIBLE) ||
+	    atomic_read(&aera_thermal_hot))
 		return NOTIFY_OK;
 
 	/* Cool: no thermal-engine cap, whatever was written. */
