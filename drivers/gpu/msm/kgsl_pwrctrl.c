@@ -1624,7 +1624,7 @@ void kgsl_pwrctrl_uninit_sysfs(struct kgsl_device *device)
 
 static struct kgsl_device *fsoc_gpu;
 static bool gpu_autoboost = IS_ENABLED(CONFIG_FSOCIETY_GPU_AUTOBOOST);
-static unsigned int gpu_boost_busy = 85;
+static unsigned int gpu_boost_busy = 80; /* Aera: balance, boost earlier */
 static bool gpu_boosted;
 static atomic_t fsoc_force = ATOMIC_INIT(0);
 static atomic_t fsoc_drop = ATOMIC_INIT(0);
