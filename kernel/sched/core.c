@@ -8,6 +8,7 @@
 #include "sched.h"
 
 #include <linux/nospec.h>
+#include <linux/moduleparam.h>
 
 #include <linux/kcov.h>
 #include <linux/irq.h>
@@ -757,6 +758,18 @@ unsigned int sysctl_sched_uclamp_util_min = SCHED_CAPACITY_SCALE;
 /* Max allowed maximum utilization */
 unsigned int sysctl_sched_uclamp_util_max = SCHED_CAPACITY_SCALE;
 
+/*
+ * Aera: global uclamp floor, percent. Every user-space task gets at
+ * least this UCLAMP_MIN regardless of cpuctl group -- including tasks
+ * in the root group (SurfaceFlinger, SystemUI on ROMs that only place
+ * them in schedtune/cpuset), which group floors never reach. Group
+ * UCLAMP_MAX still caps it (e.g. dex2oat). 0 disables the floor and
+ * restores pure per-group behaviour. This replaces the CPU input
+ * boost floors: one mechanism owns the CPU frequency floor.
+ */
+static unsigned int aera_uclamp_min = 20;
+module_param(aera_uclamp_min, uint, 0644);
+
 /* All clamps are required to be less or equal than these values */
 static struct uclamp_se uclamp_default[UCLAMP_CNT];
 
@@ -871,15 +884,24 @@ uclamp_tg_restrict(struct task_struct *p, enum uclamp_id clamp_id)
 	 * Tasks in autogroups or root task group will be
 	 * restricted by system defaults.
 	 */
-	if (task_group_is_autogroup(task_group(p)))
-		return uc_req;
-	if (task_group(p) == &root_task_group)
-		return uc_req;
-
-	tg_min = task_group(p)->uclamp[UCLAMP_MIN].value;
-	tg_max = task_group(p)->uclamp[UCLAMP_MAX].value;
+	if (task_group_is_autogroup(task_group(p)) ||
+	    task_group(p) == &root_task_group) {
+		tg_min = 0;
+		tg_max = SCHED_CAPACITY_SCALE;
+	} else {
+		tg_min = task_group(p)->uclamp[UCLAMP_MIN].value;
+		tg_max = task_group(p)->uclamp[UCLAMP_MAX].value;
+	}
 	value = uc_req.value;
 	value = clamp(value, tg_min, tg_max);
+	/* Aera global floor: user tasks only, capped by group max. */
+	if (clamp_id == UCLAMP_MIN && p->mm && aera_uclamp_min) {
+		unsigned int floor = aera_uclamp_min *
+				     SCHED_CAPACITY_SCALE / 100;
+
+		if (value < floor)
+			value = min(floor, tg_max);
+	}
 	uclamp_se_set(&uc_req, value, false);
 #endif
 
@@ -7932,21 +7954,21 @@ static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 	 * cpuctl groups, applied at group creation so tuning works even
 	 * when ROM init writes no uclamp values (it may still write
 	 * SchedTune nodes, which no longer exist). ROM writes after
-	 * creation override these. Values follow Pixel/AOSP final
-	 * tuning (top-app min 10-30), adjusted for SDM845 smoothness
-	 * and Aera's background priority: top-app 15, foreground 5,
-	 * background groups uncapped (max 100) so background work
-	 * such as downloads is not starved or frozen.
+	 * creation override these. Aera global tuning: every group
+	 * min 20 max 100 (dex2oat max 60), latency_sensitive only
+	 * for top-app/foreground placement. The global floor in
+	 * uclamp_tg_restrict() covers root-group tasks too, so the
+	 * same 20/100 applies on any ROM.
 	 */
 	if (css->cgroup && css->cgroup->kn && css->cgroup->kn->name) {
 		const char *name = css->cgroup->kn->name;
-		unsigned int umin = 0, umax = 100, ls = 0;
+		unsigned int umin = 20, umax = 100, ls = 0;
 		bool known = true;
 
 		if (!strcmp(name, "top-app")) {
-			umin = 15; ls = 1;
+			ls = 1;
 		} else if (!strcmp(name, "foreground")) {
-			umin = 5; ls = 1;
+			ls = 1;
 		} else if (!strcmp(name, "background") ||
 			   !strcmp(name, "system-background") ||
 			   !strcmp(name, "restricted")) {

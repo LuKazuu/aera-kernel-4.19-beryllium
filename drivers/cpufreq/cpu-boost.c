@@ -346,17 +346,16 @@ static int cpu_boost_init(void)
 		s = &per_cpu(sync_info, cpu);
 		s->cpu = cpu;
 		/*
-		 * Aera: plant input-boost floors, otherwise enabling
-		 * CPU_BOOST alone is inert (freq defaults to 0 and only
-		 * userspace could set it). Beryllium is 4+4: little
-		 * floor 1324800 (~75% of 1766400), big floor 1689600
-		 * (~60% of 2803200) -- animation wakes instantly on
-		 * touch without pinning max. ROM/kernel manager can
-		 * still override via cpu_boost/input_boost_freq.
+		 * Aera: no planted input-boost floors. The global
+		 * uclamp floor (aera_uclamp_min, default 20) owns the
+		 * CPU frequency floor now; stacking a policy-min boost
+		 * on touch would double-boost the same thing. Driver
+		 * stays available for ROM/kernel manager to enable
+		 * explicitly via cpu_boost sysfs.
 		 */
-		s->input_boost_freq = cpu < 4 ? 1324800 : 1689600;
+		s->input_boost_freq = 0;
 	}
-	input_boost_enabled = true;
+	input_boost_enabled = false;
 	cpufreq_register_notifier(&boost_adjust_nb, CPUFREQ_POLICY_NOTIFIER);
 
 	cpu_boost_kobj = kobject_create_and_add("cpu_boost",
