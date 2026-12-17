@@ -100,6 +100,13 @@ static char boost_buf[128];
  */
 static int aera_thermal_temp = 52000;
 static atomic_t aera_thermal_hot = ATOMIC_INIT(1);
+
+/* For kgsl: while cool, GPU thermal cap is ignored like CPU. */
+bool aera_thermal_is_cool(void)
+{
+	return aera_thermal_temp > 0 && !atomic_read(&aera_thermal_hot);
+}
+EXPORT_SYMBOL(aera_thermal_is_cool);
 static void aera_thermal_work_fn(struct work_struct *work);
 static DECLARE_DELAYED_WORK(aera_thermal_work, aera_thermal_work_fn);
 
