@@ -7933,8 +7933,10 @@ static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 	 * when ROM init writes no uclamp values (it may still write
 	 * SchedTune nodes, which no longer exist). ROM writes after
 	 * creation override these. Values follow Pixel/AOSP final
-	 * tuning (top-app min 10-30, background max 50), raised slightly
-	 * for SDM845 smoothness: top-app 20, foreground 10.
+	 * tuning (top-app min 10-30), adjusted for SDM845 smoothness
+	 * and Aera's background priority: top-app 15, foreground 5,
+	 * background groups uncapped (max 100) so background work
+	 * such as downloads is not starved or frozen.
 	 */
 	if (css->cgroup && css->cgroup->kn && css->cgroup->kn->name) {
 		const char *name = css->cgroup->kn->name;
@@ -7948,7 +7950,7 @@ static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 		} else if (!strcmp(name, "background") ||
 			   !strcmp(name, "system-background") ||
 			   !strcmp(name, "restricted")) {
-			umax = 70;
+			umax = 100;
 		} else if (!strcmp(name, "dex2oat")) {
 			umax = 60;
 		} else {
