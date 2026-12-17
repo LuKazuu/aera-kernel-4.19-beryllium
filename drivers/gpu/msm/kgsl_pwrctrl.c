@@ -1022,10 +1022,13 @@ static ssize_t gpuclk_show(struct device *dev,
 	
 	pwr = &device->pwrctrl;
 	
-	if (device->state == KGSL_STATE_SLUMBER)
-		freq = pwr->pwrlevels[pwr->num_pwrlevels - 1].gpu_freq;
-	else
-		freq = kgsl_pwrctrl_active_freq(pwr);
+	/*
+	 * Report the active power level like Chimera, not the
+	 * slumber clock: managers read gpuclk as the requested
+	 * level, so performance must read max even while the
+	 * physical clock is gated in slumber.
+	 */
+	freq = kgsl_pwrctrl_active_freq(pwr);
 
 	return scnprintf(buf, PAGE_SIZE, "%ld\n", freq);
 }
