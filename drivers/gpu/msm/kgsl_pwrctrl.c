@@ -1618,7 +1618,9 @@ void kgsl_pwrctrl_uninit_sysfs(struct kgsl_device *device)
 #undef MODULE_PARAM_PREFIX
 #define MODULE_PARAM_PREFIX "fsociety."
 
-#define FSOC_BOOST_WINDOWS	6
+/* Aera: 3 busy windows (~3s pinned at ceiling) instead of 6, so the
+ * ceiling lifts sooner in recents/game; busy threshold unchanged. */
+#define FSOC_BOOST_WINDOWS	3
 #define FSOC_UNBOOST_WINDOWS	10
 #define FSOC_UNBOOST_BUSY	50
 

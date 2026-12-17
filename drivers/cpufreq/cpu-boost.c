@@ -49,7 +49,9 @@ static struct work_struct input_boost_work;
 
 static bool input_boost_enabled;
 
-static unsigned int input_boost_ms = 40;
+/* Aera: cover the 150ms input retrigger interval so the floor does
+ * not drop mid-swipe; still input-only, idle is untouched. */
+static unsigned int input_boost_ms = 200;
 show_one(input_boost_ms);
 store_one(input_boost_ms);
 cpu_boost_attr_rw(input_boost_ms);
@@ -343,7 +345,18 @@ static int cpu_boost_init(void)
 	for_each_possible_cpu(cpu) {
 		s = &per_cpu(sync_info, cpu);
 		s->cpu = cpu;
+		/*
+		 * Aera: plant input-boost floors, otherwise enabling
+		 * CPU_BOOST alone is inert (freq defaults to 0 and only
+		 * userspace could set it). Beryllium is 4+4: little
+		 * floor 1324800 (~75% of 1766400), big floor 1689600
+		 * (~60% of 2803200) -- animation wakes instantly on
+		 * touch without pinning max. ROM/kernel manager can
+		 * still override via cpu_boost/input_boost_freq.
+		 */
+		s->input_boost_freq = cpu < 4 ? 1324800 : 1689600;
 	}
+	input_boost_enabled = true;
 	cpufreq_register_notifier(&boost_adjust_nb, CPUFREQ_POLICY_NOTIFIER);
 
 	cpu_boost_kobj = kobject_create_and_add("cpu_boost",
