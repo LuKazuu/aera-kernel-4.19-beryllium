@@ -347,7 +347,7 @@ static int cpu_boost_init(void)
 		s->cpu = cpu;
 		/*
 		 * Aera: no planted input-boost floors. The global
-		 * uclamp floor (aera_uclamp_min, default 20) owns the
+		 * uclamp floor (fixed 20) owns the
 		 * CPU frequency floor now; stacking a policy-min boost
 		 * on touch would double-boost the same thing. Driver
 		 * stays available for ROM/kernel manager to enable

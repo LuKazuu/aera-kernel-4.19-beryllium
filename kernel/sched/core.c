@@ -8,7 +8,6 @@
 #include "sched.h"
 
 #include <linux/nospec.h>
-#include <linux/moduleparam.h>
 
 #include <linux/kcov.h>
 #include <linux/irq.h>
@@ -763,12 +762,11 @@ unsigned int sysctl_sched_uclamp_util_max = SCHED_CAPACITY_SCALE;
  * least this UCLAMP_MIN regardless of cpuctl group -- including tasks
  * in the root group (SurfaceFlinger, SystemUI on ROMs that only place
  * them in schedtune/cpuset), which group floors never reach. Group
- * UCLAMP_MAX still caps it (e.g. dex2oat). 0 disables the floor and
- * restores pure per-group behaviour. This replaces the CPU input
- * boost floors: one mechanism owns the CPU frequency floor.
+ * UCLAMP_MAX still caps it (e.g. dex2oat). Fixed at 20 by Aera's
+ * decision, no runtime knob. This replaces the CPU input boost
+ * floors: one mechanism owns the CPU frequency floor.
  */
-static unsigned int aera_uclamp_min = 20;
-module_param(aera_uclamp_min, uint, 0644);
+#define AERA_UCLAMP_MIN	20
 
 /* All clamps are required to be less or equal than these values */
 static struct uclamp_se uclamp_default[UCLAMP_CNT];
@@ -895,8 +893,8 @@ uclamp_tg_restrict(struct task_struct *p, enum uclamp_id clamp_id)
 	value = uc_req.value;
 	value = clamp(value, tg_min, tg_max);
 	/* Aera global floor: user tasks only, capped by group max. */
-	if (clamp_id == UCLAMP_MIN && p->mm && aera_uclamp_min) {
-		unsigned int floor = aera_uclamp_min *
+	if (clamp_id == UCLAMP_MIN && p->mm) {
+		unsigned int floor = AERA_UCLAMP_MIN *
 				     SCHED_CAPACITY_SCALE / 100;
 
 		if (value < floor)
