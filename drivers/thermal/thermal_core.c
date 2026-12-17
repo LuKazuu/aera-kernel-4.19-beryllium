@@ -1882,9 +1882,24 @@ static void aera_thermal_work_fn(struct work_struct *work)
 
 	if (aera_thermal_temp > 0) {
 		for (i = 0; i < ARRAY_SIZE(zones); i++) {
-			tz = thermal_zone_get_zone_by_name(zones[i]);
-			if (!IS_ERR(tz) &&
-			    !thermal_zone_get_temp(tz, &temp) &&
+			/*
+			 * thermal_zone_get_zone_by_name() fails with
+			 * -EEXIST when several zones share the name
+			 * (xo_therm/quiet_therm do on beryllium), which
+			 * left hot=1 and the stock cap on forever.
+			 * Take the first matching zone instead.
+			 */
+			tz = NULL;
+			mutex_lock(&thermal_list_lock);
+			list_for_each_entry(tz, &thermal_tz_list, node) {
+				if (!strncasecmp(zones[i], tz->type,
+						 THERMAL_NAME_LENGTH))
+					break;
+			}
+			if (&tz->node == &thermal_tz_list)
+				tz = NULL;
+			mutex_unlock(&thermal_list_lock);
+			if (tz && !thermal_zone_get_temp(tz, &temp) &&
 			    temp > -40000) {
 				hot = temp > aera_thermal_temp;
 				break;
