@@ -2780,13 +2780,14 @@ static void smblib_reg_work(struct work_struct *work)
  *
  * The ROM thermal-engine throttles input current from xo_therm, which
  * reads hot whenever the screen is on, even when the battery itself
- * is cool. Below the battery temperature limit (default 45.0 C) the
+ * is cool. Below the battery temperature limit (default 49.0 C) the
  * thermal-engine level is ignored so charging stays fast; at or
  * above it the stock thermal-engine level applies unchanged.
- * JEITA battery-current limits are not touched and stay above this.
- * Set aera_fastchg_temp to 0 to disable (full stock behaviour).
+ * JEITA warm threshold is likewise 49 C in DTS (hot stays 60 C);
+ * at/above 49 C JEITA FCC/FV reduction and stock thermal apply.
+ * Set aera_fastchg_temp to 450 for the old 45 C limit, 0 = stock.
  */
-static int aera_fastchg_temp = 450;
+static int aera_fastchg_temp = 490;
 module_param(aera_fastchg_temp, int, 0644);
 MODULE_PARM_DESC(aera_fastchg_temp,
 	"Battery temp limit in deci-C below which thermal-engine ICL level is ignored (0 = stock)");
