@@ -15,6 +15,9 @@
 
 struct fs_pin;
 
+/* MAX_PID_NS_LEVEL is needed for limiting size of 'struct pid' */
+#define MAX_PID_NS_LEVEL 32
+
 enum { /* definitions for pid_namespace's hide_pid field */
 	HIDEPID_OFF	  = 0,
 	HIDEPID_NO_ACCESS = 1,
