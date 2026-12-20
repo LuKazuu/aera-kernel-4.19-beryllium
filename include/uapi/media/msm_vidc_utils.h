@@ -4,6 +4,16 @@
 
 #include <linux/types.h>
 
+/* Extradata control bitmask (Kona-generation vidc uapi) */
+enum extradata {
+	EXTRADATA_NONE = 0,
+	EXTRADATA_DEFAULT = 1,
+	EXTRADATA_ADVANCED = 2,
+	EXTRADATA_ENC_INPUT_ROI = 4,
+	EXTRADATA_ENC_INPUT_HDR10PLUS = 8,
+	EXTRADATA_ENC_INPUT_CVP = 16,
+};
+
 #define MSM_VIDC_EXTRADATA_NONE 0x00000000
 struct msm_vidc_extradata_header {
 	__u32 size;
