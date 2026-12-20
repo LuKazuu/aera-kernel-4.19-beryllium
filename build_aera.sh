@@ -36,23 +36,19 @@ M="make -C $S -j$(nproc) O=$O ARCH=arm64 SUBARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clan
 export KCFLAGS="-Wno-error"
 export KBUILD_BUILD_USER=builder KBUILD_BUILD_HOST=localhost
 $M beryllium_defconfig
-"$S/scripts/config" --file "$S/$O/.config" --set-str LOCALVERSION "-Aera" -e KSU -d KSU_MANUAL_HOOK -e KSU_SUSFS \
+# beryllium_defconfig is the final config (LOCALVERSION=-Aera, HZ300,
+# schedutil default, uclamp, devfreq boost, zram dedup/writeback,
+# DEBUG_INFO/FTRACE off, schedtune dummy, fq/noop defaults, ...).
+# The only overrides left here are KSU/SUSFS: those symbols come from
+# the BakaSU tree fetched above, so they are pinned here where the
+# fetch happens instead of silently depending on defconfig lines that
+# a tree without KernelSU/ would drop.
+"$S/scripts/config" --file "$S/$O/.config" -e KSU -d KSU_MANUAL_HOOK -e KSU_SUSFS \
   -e KSU_SUSFS_SUS_PATH -e KSU_SUSFS_SUS_MOUNT -e KSU_SUSFS_SUS_KSTAT \
   -e KSU_SUSFS_SPOOF_UNAME -e KSU_SUSFS_ENABLE_LOG -e KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
   -e KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG -e KSU_SUSFS_OPEN_REDIRECT -e KSU_SUSFS_SUS_MAP \
   -e KSU_SUSFS_PRIORITY_UID_FILTER \
-  -d KSU_KPROBES_KSUD -d KSU_HACK_ARM64_BRANCH_LINK -d KSU_TAMPER_SYSCALL_TABLE \
-  -d DEBUG_INFO -d FTRACE \
-  -e ZRAM_DEDUP -e ZRAM_WRITEBACK --set-str ZRAM_DEFAULT_COMP_ALGORITHM lz4 \
-  -d DEFAULT_MAPLE -e DEFAULT_NOOP -d HZ_250 -e HZ_300 \
-  -e DEVFREQ_BOOST --set-val DEVFREQ_INPUT_BOOST_DURATION_MS 128 \
-  --set-val DEVFREQ_WAKE_BOOST_DURATION_MS 1000 \
-  --set-val DEVFREQ_MSM_CPUBW_BOOST_FREQ 8132 \
-  --set-val DEVFREQ_MSM_LLCCBW_BOOST_FREQ 3879 \
-  -e UCLAMP_TASK -e UCLAMP_TASK_GROUP --set-val UCLAMP_BUCKETS_COUNT 20 \
-  -e SCHED_BORE -d DEFAULT_FQ_CODEL -e DEFAULT_FQ \
-  -d SCHED_TUNE -e SCHED_TUNE_DUMMY \
-  -d CPU_FREQ_DEFAULT_GOV_PERFORMANCE -e CPU_FREQ_DEFAULT_GOV_SCHEDUTIL
+  -d KSU_KPROBES_KSUD -d KSU_HACK_ARM64_BRANCH_LINK -d KSU_TAMPER_SYSCALL_TABLE
 $M olddefconfig
 $M
 ls -la "$S/$O/arch/arm64/boot/Image.gz-dtb"
