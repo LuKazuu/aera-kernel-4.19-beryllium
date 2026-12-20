@@ -1,85 +1,89 @@
-AKEDORE Next kernel 4.19 for POCO F1 (beryllium)
-================================================
+Aera kernel 4.19 for POCO F1 (beryllium)
+========================================
 
-  Custom Linux 4.19.325 kernel for the POCO F1, for 4.19 ROMs.
-  Based on Aozora 4.19 by Kaiyaa77. Formerly "fsociety kernel".
-  AKEDORE comes from the Lamaholot language (East Flores): "don't copy".
-  But go ahead and copy it, it's GPL. Lmao.
+  Custom Linux 4.19.325-Aera kernel for the POCO F1 (SDM845), for
+  4.19 ROMs. Maintained by Aera for her own phone; built and tested
+  on device, one change at a time.
 
-Builds
-------
+  This kernel stands on other people's work (see Credits). The base
+  is AKEDORE Next, itself based on Aozora 4.19 by Kaiyaa77 and
+  formerly the fsociety kernel. AKEDORE comes from the Lamaholot
+  language (East Flores): "don't copy". But go ahead and copy it,
+  it's GPL.
 
-  KSU        ReSukiSU v4.2.0-rc3 (35171), with or without SUSFS v2.3.0
-  NoSU       no root (for Magisk or no root)
+What is in it
+-------------
 
-  Standard   GPU stock 710 MHz
-  AutoBoost  GPU 710 MHz, boosted to 802 MHz while gaming
+  - BakaSU (KernelSU fork, pinned commit fetched by build_aera.sh)
+    with SUSFS v2.4.0 inline hooks; root hiding verified on device
+    (DANA passes).
+  - CIP stable backports (CIP137 merged) on the 4.19.325 base.
+  - BORE scheduler on CFS + WALT + PSI; schedutil default governor
+    (up 0 / down 4000 us); HZ 300; ThinLTO.
+  - Global uclamp floor (min 50 / max 100 for all user tasks,
+    runtime knob aera_uclamp_min). No CPU input boost driver.
+  - SchedTune off; Miru's schedtune dummy absorbs ROM writes.
+  - Devfreq input/wake boost (128/1000 ms, CPUBW/LLCC).
+  - MGLRU with min_ttl_ms default 1000; zram lz4 + dedup + writeback.
+  - Aera thermal: xo_therm <= 52 C ignores ROM CPU/GPU caps, stock
+    caps above (knob aera_thermal_temp, 0 = full stock).
+  - Aera fast charge: battery < 49 C ignores thermal-engine level,
+    stock at/above (knob aera_fastchg_temp, 0 = full stock);
+    JEITA and FCC ceiling stay stock (2.8 A).
+  - GPU: Adreno 630 performance behaviour (nap/slumber normal, max
+    clock while active); stock msm-adreno-tz governor by default.
+  - Android 17 QPR2 preparation: per-process uname spoof 5.15.178
+    for bpfloader/netbpfload/uprobestatsbpfl/netd only (apps see
+    4.19.325-Aera), clone3 backport, bpf_get_netns_cookie helpers,
+    CONFIG_FUSE_BPF. No global version spoof.
+  - WireGuard compat, BBR + fq, EROFS/F2FS/exFAT, overlayfs.
+  - DEBUG_INFO/FTRACE off (UPROBES/BPF_EVENTS therefore inert,
+    accepted). Tuning values are changeable defaults, never locked.
 
-  Latest source: AKEDORE Next v1, branch akedore-next.
-  Zips: AKEDORE-Next-4.19-<NoSU|ReSukiSU|ReSukiSU-SUSFS>-v1.zip
-  (older AKEDORE v1 zips: AKEDORE-4.19-*-v1.zip).
+Build
+-----
 
-  Tested on: OxygenOS 16 port (A16), PixelOS 17 and RestOS 17 (A17),
-  Infinity-X 4.1 (A17).
+  ./build_aera.sh   (the only build script)
 
-Version name (why it says 5.10.245)
------------------------------------
+  Needs an LLVM/clang toolchain in $CLANG_DIR/bin or clang on PATH.
+  It fetches BakaSU at a pinned commit into KernelSU/, builds
+  beryllium_defconfig (the defconfig is the final config; only
+  KSU/SUSFS symbols are set by the script, next to the fetch), and
+  produces out/arch/arm64/boot/Image.gz-dtb for AnyKernel3.
+  Flash the zip in recovery (back up boot first, keep a known-good
+  kernel zip on the phone). 4.19 ROMs only.
 
-  uname shows 5.10.245-akedore-next-v1-KSU, but this is a 4.19 kernel.
-  The real base is Linux 4.19.325. The 5.10.245 text comes from Aozora:
-  its top Makefile sets KERNELVERSION = 5.10.245 (commit 1caca3f39a19
-  by Kaiyaa77, "Makefile: spoof KERNELVERSION string to 5.10.245").
-  We kept it as it is and only changed the suffix. Nothing else in the
-  kernel is 5.10. Only the version text is changed, not the code.
-
-Install
+History
 -------
 
-  Flash the zip in recovery (back up boot first). 4.19 ROMs only:
-  the zip refuses to flash on a 4.9 ROM.
-
-Fixes
------
-
-  - Standby drain: SoC deep sleep works again (~45 mA screen off).
-  - Xiaomi thermal profile and charging temperature limit now work.
-  - Phone powering off on reboot: fixed (tested 10-15 reboots).
-  - USB not detected after replug: fixed (tested 10-15 replugs).
-  - USB file transfer menu on PD laptop ports: fixed.
-  - Chrome/Brave crash and bpfloader bootloop on Android 17: fixed.
-  - Vibrations >= 1 s, QC2 thermal typo, PD/PPS charging at 25 mA.
-  - Battery jumps / shutdown with charge left: fuel gauge fix included
-    (4.9 parity), not proven on the affected phones yet.
-  - Also in v1: Jiro features, USB / reboot / QC fixes, NetHunter
-    Wi-Fi driver (rtl8812au), FCC 3.3 A like Infinity-X.
-
-Extras
-------
-
-  - Standard can boost too: set gpu_autoboost to 1, or pick Gaming
-    in the control module.
-  - Eco / balanced / game profiles, lower CPU limits with screen off,
-    TCP BBR. Settings: /sys/module/fsociety/parameters/.
-
-Notes
------
-
-  - Double-tap-to-wake on a non-original LCD works only with AOD on.
-  - Build: ./build_akedore.sh [ksu|nosu]. Details: CHANGELOG.md.
+  CHANGELOG.md keeps the full AKEDORE Next era changelog, archived
+  as-is below an Aera header. Nothing was deleted: the fixes and
+  credits recorded there are part of this kernel's history.
 
 Credits
 -------
 
-  Kaiyaa77 (@Kaiyaa77Ar)      Aozora 4.19 base
-  Kyy (@kyzuna28)             Kyzuna dtsi
-  tiann, backslashxx          KernelSU
-  ReSukiSU team               ReSukiSU
-  simonpunk                   SUSFS
-  diphons                     SDM845 4.19 port
-  LineageOS / Bruno Martins   warm reboot
-  Sultan Alsawaf              cycle count, UFS pm_qos
-  Beryllium-Labs / jiro28     backport reference, charger clamp
-  Yu Zhao, Stanislav Fomichev upstream backports
-  osm0sis                     AnyKernel3
+  AKEDORE Next / UMRSRN (@umrsrn1318)
+                             direct base of this kernel
+  Kaiyaa77 (@Kaiyaa77Ar)     Aozora 4.19 base
+  FSOCIETY (UMRSRN)          former name/era of the base; thermal,
+                             charging and GPU work inherited from it
+  Miru                       schedtune dummy
+  Beryllium-Labs / jiro28    backport reference, charger clamp,
+                             CIP reference trees
+  CIP (Civil Infrastructure Platform)
+                             4.19 stable backport series (CIP137)
+  LineageOS / Bruno Martins  SDM845 device work, warm reboot
+  CAF / CodeLinaro           SDM845 vendor base
+  Upstream Linux             everything else, incl. backports by
+                             Yu Zhao, Stanislav Fomichev and others
+  Kyy (@kyzuna28)            Kyzuna dtsi
+  tiann, backslashxx         KernelSU
+  BakaSU team                BakaSU (root driver used here)
+  ReSukiSU team              ReSukiSU (used in the AKEDORE era)
+  simonpunk                  SUSFS
+  diphons                    SDM845 4.19 port
+  Sultan Alsawaf             cycle count, UFS pm_qos
+  osm0sis                    AnyKernel3
 
-  License: GPL-2.0. Built by UMRSRN (@umrsrn1318).
+  License: GPL-2.0. Aera's changes are in the git history.
