@@ -1,7 +1,10 @@
 #!/bin/bash
 # build_aera.sh - build Aera kernel for POCO F1 (beryllium), based on build_akedore.sh.
-# uname: 4.19.325-Aera (no global version spoof; bpfloader/netbpfload/netd
-# still see 5.10.245 via the per-process spoof in kernel/sys.c).
+# uname: 4.19.325-Aera (no global version spoof; bpfloader/netbpfload/
+# uprobestatsbpfl/netd see 5.15.178 via the per-process spoof in
+# kernel/sys.c, for Android 17 QPR2 BPF loader version checks).
+# CPU input boost is not used (the global uclamp floor replaces it);
+# there is no cpu-boost driver in this kernel.
 # SUSFS build (inline hooks), neutral builder identity.
 # Needs an LLVM/clang toolchain in $CLANG_DIR/bin (or clang on PATH).
 # Output: out/arch/arm64/boot/Image.gz-dtb (flash with AnyKernel3).
