@@ -2,7 +2,7 @@ Aera kernel 4.19 for POCO F1 (beryllium)
 ========================================
 
   Custom Linux 4.19.325-Aera kernel for the POCO F1 (SDM845), for
-  4.19 ROMs. Maintained by Aera for her own phone; built and tested
+  4.19 ROMs. Maintained by Aera for his own phone; built and tested
   on device, one change at a time.
 
   This kernel stands on other people's work (see Credits). The base
