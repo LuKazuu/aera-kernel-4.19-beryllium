@@ -196,6 +196,8 @@
 };
 
 &flash_led {
+	qcom,torch-realtime-brightness-control;
+
 	pmi8998_flashlight: qcom,flashlight {
 		label = "flash";
 		qcom,led-name = "flashlight";
