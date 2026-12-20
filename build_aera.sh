@@ -38,7 +38,10 @@ export KBUILD_BUILD_USER=builder KBUILD_BUILD_HOST=localhost
 $M beryllium_defconfig
 # beryllium_defconfig is the final config (LOCALVERSION=-Aera, HZ300,
 # schedutil default, uclamp, devfreq boost, zram dedup/writeback,
-# DEBUG_INFO/FTRACE off, schedtune dummy, fq/noop defaults, ...).
+# DEBUG_INFO off, FTRACE/UPROBES/BPF_EVENTS on (required so bpfloader can
+# load tracepoint programs such as gpuMem; without BPF_EVENTS the
+# TRACEPOINT prog type is unregistered, its map is never pinned, and
+# Android 17 libmeminfo aborts system_server), schedtune dummy, ...).
 # The only overrides left here are KSU/SUSFS: those symbols come from
 # the BakaSU tree fetched above, so they are pinned here where the
 # fetch happens instead of silently depending on defconfig lines that
