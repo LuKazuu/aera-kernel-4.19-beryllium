@@ -4489,17 +4489,6 @@ irqreturn_t smblib_handle_usb_psy_changed(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
-#if defined(CONFIG_MACH_XIAOMI_SDM845)
-irqreturn_t smblib_handle_usbin_collapse(int irq, void *data)
-{
-	struct smb_irq_data *irq_data = data;
-	struct smb_charger *chg = irq_data->parent_data;
-
-	smblib_dbg(chg, PR_OEM, "IRQ: %s\n", irq_data->name);
-	return IRQ_HANDLED;
-}
-#endif
-
 irqreturn_t smblib_handle_usbin_uv(int irq, void *data)
 {
 	struct smb_irq_data *irq_data = data;
