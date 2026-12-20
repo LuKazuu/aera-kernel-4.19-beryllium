@@ -1,5 +1,5 @@
 #!/bin/bash
-# build_aera.sh - build Aera kernel for POCO F1 (beryllium), based on build_akedore.sh.
+# build_aera.sh - build Aera kernel for POCO F1 (beryllium). The only build script.
 # uname: 4.19.325-Aera (no global version spoof; bpfloader/netbpfload/
 # uprobestatsbpfl/netd see 5.15.178 via the per-process spoof in
 # kernel/sys.c, for Android 17 QPR2 BPF loader version checks).
