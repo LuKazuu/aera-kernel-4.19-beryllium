@@ -826,6 +826,7 @@ skip_fcc_step_update:
 #define PL_TAPER_WORK_DELAY_MS		500
 #define TAPER_RESIDUAL_PCT		90
 #define TAPER_REDUCTION_UA		200000
+#define TAPER_FCC_FLOOR_UA		950000
 static void pl_taper_work(struct work_struct *work)
 {
 	struct pl_data *chip = container_of(work, struct pl_data,
@@ -892,7 +893,25 @@ static void pl_taper_work(struct work_struct *work)
 				pr_err("Couldn't get fcc, exiting taper work\n");
 				goto done;
 			}
+			if (fcc_ua <= TAPER_FCC_FLOOR_UA) {
+				/*
+				 * Stop the ratchet at the floor and keep the
+				 * floor vote: natural CV taper and FG charge
+				 * termination still end charging. The vote is
+				 * removed on USB removal / charge-type exit.
+				 */
+				vote(chip->fcc_votable, TAPER_STEPPER_VOTER,
+						true, TAPER_FCC_FLOOR_UA);
+				vote(chip->pl_disable_votable, TAPER_END_VOTER,
+						true, 0);
+				chip->taper_work_running = false;
+				vote(chip->pl_awake_votable, TAPER_END_VOTER,
+						false, 0);
+				return;
+			}
 			fcc_ua -= TAPER_REDUCTION_UA;
+			if (fcc_ua < TAPER_FCC_FLOOR_UA)
+				fcc_ua = TAPER_FCC_FLOOR_UA;
 			if (fcc_ua < 0) {
 				pr_err("Can't reduce FCC any more\n");
 				goto done;
@@ -1704,6 +1723,7 @@ static void handle_main_charge_type(struct pl_data *chip)
 	/* not fast/not taper state to disables parallel */
 	if ((pval.intval != POWER_SUPPLY_CHARGE_TYPE_FAST)
 		&& (pval.intval != POWER_SUPPLY_CHARGE_TYPE_TAPER)) {
+		vote(chip->fcc_votable, TAPER_STEPPER_VOTER, false, 0);
 		vote(chip->pl_disable_votable, CHG_STATE_VOTER, true, 0);
 		chip->charge_type = pval.intval;
 		return;
@@ -1867,6 +1887,7 @@ static void handle_usb_change(struct pl_data *chip)
 
 	if (!pval.intval) {
 		/* USB removed: remove all stale votes */
+		vote(chip->fcc_votable, TAPER_STEPPER_VOTER, false, 0);
 		vote(chip->pl_disable_votable, TAPER_END_VOTER, false, 0);
 		vote(chip->pl_disable_votable, PL_TAPER_EARLY_BAD_VOTER,
 				false, 0);
