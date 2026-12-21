@@ -3144,7 +3144,14 @@ int msm_venc_set_entropy_mode(struct msm_vidc_inst *inst)
 		return 0;
 
 	entropy.entropy_mode = inst->entropy_mode;
-	entropy.cabac_model = HFI_H264_CABAC_MODEL_2;
+	/*
+	 * AR50 firmware was only ever driven with CABAC model 0 by the
+	 * msmnile driver that worked on SDM845; model 2 is the Kona
+	 * default for newer Venus generations.
+	 */
+	entropy.cabac_model =
+		inst->core->platform_data->vpu_ver == VPU_VERSION_AR50 ?
+		HFI_H264_CABAC_MODEL_0 : HFI_H264_CABAC_MODEL_2;
 
 	s_vpr_h(inst->sid, "%s: %d\n", __func__, entropy.entropy_mode);
 	rc = call_hfi_op(hdev, session_set_property, inst->session,
@@ -3360,6 +3367,16 @@ int msm_venc_set_bitrate_savings_mode(struct msm_vidc_inst *inst)
 		return -EINVAL;
 	}
 	hdev = inst->core->device;
+
+	/*
+	 * Bitrate savings is a Kona-generation property. In the msmnile
+	 * driver it sat behind an ifdef that was never enabled for
+	 * SDM845, so AR50 firmware never received it; sending it
+	 * unconditionally in the Kona property bundle can make the
+	 * firmware reject the session asynchronously.
+	 */
+	if (inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
 
 	cac = get_ctrl(inst, V4L2_CID_MPEG_VIDC_VENC_BITRATE_SAVINGS);
 	codec = get_v4l2_codec(inst);
@@ -4364,6 +4381,17 @@ int msm_venc_set_blur_resolution(struct msm_vidc_inst *inst)
 	hdev = inst->core->device;
 
 	ctrl = get_ctrl(inst, V4L2_CID_MPEG_VIDC_VIDEO_BLUR_DIMENSIONS);
+
+	/*
+	 * The Kona bundle sends the blur frame size unconditionally,
+	 * including the 0x0 default when the HAL never asked for blur.
+	 * The msmnile driver only sent it with real dimensions set by
+	 * the HAL. On AR50 skip the unrequested 0x0 default; explicit
+	 * blur values (0x1/0x2/dimensions) still go through.
+	 */
+	if (!ctrl->val &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
 
 	frame_sz.buffer_type = HFI_BUFFER_INPUT;
 	frame_sz.height = ctrl->val & 0xFFFF;
