@@ -1008,8 +1008,17 @@ u32 msm_vidc_calculate_enc_input_frame_size(struct msm_vidc_inst *inst)
 	f = &inst->fmts[INPUT_PORT].v4l2_fmt;
 	hfi_fmt = msm_comm_convert_color_fmt(f->fmt.pix_mp.pixelformat,
 					inst->sid);
-	return VENUS_BUFFER_SIZE(hfi_fmt, f->fmt.pix_mp.width,
-			f->fmt.pix_mp.height);
+	/*
+	 * Encoder input buffers are gralloc surfaces sized by the real
+	 * progressive UBWC layout, not the interlace-doubled
+	 * VENUS_BUFFER_SIZE estimate. Reporting the inflated size makes
+	 * vb2 reject every HAL surface buffer at qbuf (plane length
+	 * below min_length) even though the buffer holds the frame.
+	 * VENUS_BUFFER_SIZE_USED only differs for NV12_UBWC progressive
+	 * and falls back to VENUS_BUFFER_SIZE for every other format.
+	 */
+	return VENUS_BUFFER_SIZE_USED(hfi_fmt, f->fmt.pix_mp.width,
+			f->fmt.pix_mp.height, 0);
 }
 
 u32 msm_vidc_calculate_enc_output_frame_size(struct msm_vidc_inst *inst)
