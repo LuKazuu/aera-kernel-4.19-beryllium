@@ -2088,6 +2088,24 @@ int msm_venc_set_frame_rate(struct msm_vidc_inst *inst)
 	frame_rate.buffer_type = HFI_BUFFER_OUTPUT;
 	frame_rate.frame_rate = inst->clk_data.frame_rate;
 
+	/*
+	 * The HAL can hand us a fractional rate (screenrecord sends
+	 * 0x3cffff, just under 61 fps) and Kona forwards it raw.
+	 * msmnile only ever sent whole fps to AR50, snapping 29->30
+	 * and 59->60 style values. Mirror that on AR50: drop the
+	 * fraction and apply the same snap, so the firmware only
+	 * sees rates it has always seen. Clock data stays untouched.
+	 */
+	if (inst->core->platform_data->vpu_ver == VPU_VERSION_AR50) {
+		u32 fps = frame_rate.frame_rate >> 16;
+
+		if (fps % 15 == 14 || fps % 24 == 23)
+			fps++;
+		else if (fps > 1 && (fps % 24 == 1 || fps % 15 == 1))
+			fps--;
+		frame_rate.frame_rate = fps << 16;
+	}
+
 	s_vpr_h(inst->sid, "%s: %#x\n", __func__, frame_rate.frame_rate);
 
 	rc = call_hfi_op(hdev, session_set_property,
