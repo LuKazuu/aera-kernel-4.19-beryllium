@@ -825,6 +825,9 @@ struct hal_session {
 	enum hal_domain domain;
 	u32 flags;
 	u32 sid;
+	/* AERA_HFI log budget counters, temporary diagnostic */
+	u32 aera_etb_log;
+	u32 aera_ftb_log;
 };
 
 struct hal_device_data {

@@ -2657,6 +2657,10 @@ static int venus_hfi_session_start(void *sess)
 	int rc = 0;
 
 	mutex_lock(&device->lock);
+	if (session) {
+		session->aera_etb_log = 0;
+		session->aera_ftb_log = 0;
+	}
 	rc = __send_session_cmd(session, HFI_CMD_SESSION_START);
 	mutex_unlock(&device->lock);
 
@@ -2689,14 +2693,27 @@ static int venus_hfi_session_stop(void *sess)
 	return rc;
 }
 
+/* AERA_HFI ETB/FTB diagnostic: first frames per session, errors always */
+#define AERA_HFI_FRAME_LOG_LIMIT 16
+
+static bool aera_hfi_frame_log(u32 *counter, int rc)
+{
+	(*counter)++;
+	return *counter <= AERA_HFI_FRAME_LOG_LIMIT || rc;
+}
+
 static int __session_etb(struct hal_session *session,
 		struct vidc_frame_data *input_frame, bool relaxed)
 {
 	int rc = 0;
 	struct venus_hfi_device *device = &venus_hfi_dev;
 
-	if (!__is_session_valid(device, session, __func__))
+	if (!__is_session_valid(device, session, __func__)) {
+		pr_err("AERA_HFI_ETB invalid_session dec=%d codec=%d rc=-22\n",
+			session ? session->is_decoder : -1,
+			session ? session->codec : -1);
 		return -EINVAL;
+	}
 
 	if (session->is_decoder) {
 		struct hfi_cmd_session_empty_buffer_compressed_packet pkt;
@@ -2714,6 +2731,18 @@ static int __session_etb(struct hal_session *session,
 		else
 			rc = __iface_cmdq_write_relaxed(device,
 					&pkt, NULL, session->sid);
+		if (aera_hfi_frame_log(&session->aera_etb_log, rc))
+			pr_err("AERA_HFI_ETB sid=%u n=%u dec=1 codec=%d relaxed=%d rc=%d buf_type=%#x ts=%lld flags=%#x offset=%u alloc=%u filled=%u tag=%u addr=%#x extra_addr=%#x extra_size=%u pkt_addr=%#x pkt_extra=%#x\n",
+				session->sid, session->aera_etb_log,
+				session->codec, relaxed, rc,
+				input_frame->buffer_type,
+				input_frame->timestamp, input_frame->flags,
+				input_frame->offset, input_frame->alloc_len,
+				input_frame->filled_len, input_frame->input_tag,
+				input_frame->device_addr,
+				input_frame->extradata_addr,
+				input_frame->extradata_size,
+				pkt.packet_buffer, pkt.extra_data_buffer);
 		if (rc)
 			goto err_create_pkt;
 	} else {
@@ -2733,6 +2762,18 @@ static int __session_etb(struct hal_session *session,
 		else
 			rc = __iface_cmdq_write_relaxed(device,
 					&pkt, NULL, session->sid);
+		if (aera_hfi_frame_log(&session->aera_etb_log, rc))
+			pr_err("AERA_HFI_ETB sid=%u n=%u dec=0 codec=%d relaxed=%d rc=%d buf_type=%#x view=%u ts=%lld flags=%#x offset=%u alloc=%u filled=%u tag=%u addr=%#x extra_addr=%#x extra_size=%u pkt_addr=%#x pkt_extra=%#x\n",
+				session->sid, session->aera_etb_log,
+				session->codec, relaxed, rc,
+				input_frame->buffer_type, pkt.view_id,
+				input_frame->timestamp, input_frame->flags,
+				input_frame->offset, input_frame->alloc_len,
+				input_frame->filled_len, input_frame->input_tag,
+				input_frame->device_addr,
+				input_frame->extradata_addr,
+				input_frame->extradata_size,
+				pkt.packet_buffer, pkt.extra_data_buffer);
 		if (rc)
 			goto err_create_pkt;
 	}
@@ -2766,8 +2807,12 @@ static int __session_ftb(struct hal_session *session,
 	struct venus_hfi_device *device = &venus_hfi_dev;
 	struct hfi_cmd_session_fill_buffer_packet pkt;
 
-	if (!__is_session_valid(device, session, __func__))
+	if (!__is_session_valid(device, session, __func__)) {
+		pr_err("AERA_HFI_FTB invalid_session dec=%d codec=%d rc=-22\n",
+			session ? session->is_decoder : -1,
+			session ? session->codec : -1);
 		return -EINVAL;
+	}
 
 	rc = call_hfi_pkt_op(device, session_ftb,
 			&pkt, session->sid, output_frame);
@@ -2781,6 +2826,19 @@ static int __session_ftb(struct hal_session *session,
 	else
 		rc = __iface_cmdq_write_relaxed(device,
 				&pkt, NULL, session->sid);
+	if (aera_hfi_frame_log(&session->aera_ftb_log, rc))
+		pr_err("AERA_HFI_FTB sid=%u n=%u dec=%d codec=%d relaxed=%d rc=%d buf_type=%#x stream=%u ts=%lld flags=%#x offset=%u alloc=%u filled=%u tag=%u addr=%#x extra_addr=%#x extra_size=%u pkt_addr=%#x pkt_extra=%#x pkt_rgdata0=%u\n",
+			session->sid, session->aera_ftb_log,
+			session->is_decoder, session->codec, relaxed, rc,
+			output_frame->buffer_type, pkt.stream_id,
+			output_frame->timestamp, output_frame->flags,
+			output_frame->offset, output_frame->alloc_len,
+			output_frame->filled_len, output_frame->input_tag,
+			output_frame->device_addr,
+			output_frame->extradata_addr,
+			output_frame->extradata_size,
+			pkt.packet_buffer, pkt.extra_data_buffer,
+			pkt.rgData[0]);
 
 err_create_pkt:
 	return rc;
@@ -2846,6 +2904,9 @@ static int venus_hfi_session_process_batch(void *sess,
 
 	if (__iface_cmdq_write(device, &pkt, session->sid))
 		rc = -ENOTEMPTY;
+	pr_err("AERA_HFI_BATCH sid=%u dec=%d codec=%d num_etbs=%d num_ftbs=%d sync_rc=%d\n",
+		session->sid, session->is_decoder, session->codec,
+		num_etbs, num_ftbs, rc);
 
 err_etbs_and_ftbs:
 	mutex_unlock(&device->lock);

@@ -14,6 +14,21 @@
 #include "msm_vidc_debug.h"
 #include "vidc_hfi.h"
 
+/* AERA_HFI EBD/FBD diagnostic budget, reset per START_DONE */
+#define AERA_HFI_DONE_LOG_LIMIT 16
+static u32 aera_ebd_log_sid, aera_ebd_log_n;
+static u32 aera_fbd_log_sid, aera_fbd_log_n;
+
+static bool aera_hfi_done_log(u32 *last_sid, u32 *n, u32 sid, u32 err)
+{
+	if (*last_sid != sid) {
+		*last_sid = sid;
+		*n = 0;
+	}
+	(*n)++;
+	return *n <= AERA_HFI_DONE_LOG_LIMIT || err;
+}
+
 static enum vidc_status hfi_map_err_status(u32 hfi_err)
 {
 	enum vidc_status vidc_err;
@@ -753,6 +768,14 @@ static int hfi_process_session_etb_done(u32 device_id,
 		goto bad_packet_size;
 
 	s_vpr_l(pkt->sid, "RECEIVED: SESSION_ETB_DONE\n");
+	if (aera_hfi_done_log(&aera_ebd_log_sid, &aera_ebd_log_n,
+				pkt->sid, pkt->error_type))
+		pr_err("AERA_HFI_EBD sid=%u n=%u err=%#x offset=%u filled=%u tag=%u addr=%#x extra_addr=%#x flags=%#x ubwc_frame=%u ubwc_complexity=%u\n",
+			pkt->sid, aera_ebd_log_n, pkt->error_type,
+			pkt->offset, pkt->filled_len, pkt->input_tag,
+			pkt->packet_buffer, pkt->extra_data_buffer,
+			pkt->flags, pkt->ubwc_cr_stats.frame_index,
+			pkt->ubwc_cr_stats.complexity_number);
 
 	data_done.device_id = device_id;
 	data_done.inst_id = (void *)(uintptr_t)pkt->sid;
@@ -783,6 +806,7 @@ static int hfi_process_session_etb_done(u32 device_id,
 
 	return 0;
 bad_packet_size:
+	pr_err("AERA_HFI_EBD bad_packet size=%u\n", pkt ? pkt->size : 0);
 	d_vpr_e("%s: ebd - bad_pkt_size: %d\n",
 		__func__, pkt ? pkt->size : 0);
 	return -E2BIG;
@@ -807,6 +831,8 @@ static int hfi_process_session_ftb_done(
 			hfi_msg_session_fbd_uncompressed_plane0_packet) + 4;
 
 	if (!(is_encoder ^ is_decoder)) {
+		pr_err("AERA_HFI_FBD ambiguous packet=%#x size=%u\n",
+			msg_hdr->packet, msg_hdr->size);
 		d_vpr_e("Ambiguous packet (%#x) received (size %d)\n",
 				msg_hdr->packet, msg_hdr->size);
 		return -EBADHANDLE;
@@ -827,6 +853,16 @@ static int hfi_process_session_ftb_done(
 			/* Proceed with the FBD */
 		}
 		s_vpr_l(pkt->sid, "RECEIVED: SESSION_FTB_DONE\n");
+		if (aera_hfi_done_log(&aera_fbd_log_sid, &aera_fbd_log_n,
+					pkt->sid, pkt->error_type))
+			pr_err("AERA_HFI_FBD sid=%u n=%u dec=0 err=%#x ts_hi=%u ts_lo=%u flags=%#x stats=%#x offset=%u alloc=%u filled=%u tag=%u out_tag=%u pic_type=%u addr=%#x extra_addr=%#x\n",
+				pkt->sid, aera_fbd_log_n, pkt->error_type,
+				pkt->time_stamp_hi, pkt->time_stamp_lo,
+				pkt->flags, pkt->stats, pkt->offset,
+				pkt->alloc_len, pkt->filled_len,
+				pkt->input_tag, pkt->output_tag,
+				pkt->picture_type, pkt->packet_buffer,
+				pkt->extra_data_buffer);
 
 		data_done.device_id = device_id;
 		data_done.inst_id = (void *)(uintptr_t)pkt->sid;
@@ -857,6 +893,19 @@ static int hfi_process_session_ftb_done(
 			return -E2BIG;
 		}
 		s_vpr_l(pkt->sid, "RECEIVED: SESSION_FTB_DONE\n");
+		if (aera_hfi_done_log(&aera_fbd_log_sid, &aera_fbd_log_n,
+					pkt->sid, pkt->error_type))
+			pr_err("AERA_HFI_FBD sid=%u n=%u dec=1 err=%#x stream=%u view=%u ts_hi=%u ts_lo=%u flags=%#x stats=%#x alloc=%u filled=%u offset=%u frame=%ux%u start=%u,%u tag=%u tag2=%u out_tag=%u pic_type=%u addr=%#x extra_addr=%#x\n",
+				pkt->sid, aera_fbd_log_n, pkt->error_type,
+				pkt->stream_id, pkt->view_id,
+				pkt->time_stamp_hi, pkt->time_stamp_lo,
+				pkt->flags, pkt->stats, pkt->alloc_len,
+				pkt->filled_len, pkt->offset,
+				pkt->frame_width, pkt->frame_height,
+				pkt->start_x_coord, pkt->start_y_coord,
+				pkt->input_tag, pkt->input_tag2,
+				pkt->output_tag, pkt->picture_type,
+				pkt->packet_buffer, pkt->extra_data_buffer);
 
 		data_done.device_id = device_id;
 		data_done.inst_id = (void *)(uintptr_t)pkt->sid;
@@ -918,6 +967,10 @@ static int hfi_process_session_start_done(u32 device_id,
 	s_vpr_h(pkt->sid, "RECEIVED: SESSION_START_DONE\n");
 	pr_err("AERA_HFI_DONE sid=%u what=START_DONE err=%#x\n",
 		pkt->sid, pkt->error_type);
+	aera_ebd_log_sid = pkt->sid;
+	aera_ebd_log_n = 0;
+	aera_fbd_log_sid = pkt->sid;
+	aera_fbd_log_n = 0;
 
 	cmd_done.device_id = device_id;
 	cmd_done.inst_id = (void *)(uintptr_t)pkt->sid;
