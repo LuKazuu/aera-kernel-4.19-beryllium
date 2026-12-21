@@ -384,6 +384,8 @@ static int hfi_process_session_error(u32 device_id,
 	info->response.cmd = cmd_done;
 	s_vpr_h(sid, "RECEIVED: SESSION_ERROR with event id : %#x %#x\n",
 		pkt->event_data1, pkt->event_data2);
+	pr_err("AERA_HFI_ERROR sid=%u data1=%#x data2=%#x\n",
+		sid, pkt->event_data1, pkt->event_data2);
 	switch (pkt->event_data1) {
 	/* Ignore below errors */
 	case HFI_ERR_SESSION_INVALID_SCALE_FACTOR:
@@ -685,6 +687,8 @@ static int hfi_process_session_load_res_done(u32 device_id,
 		return -E2BIG;
 	}
 	s_vpr_h(pkt->sid, "RECEIVED: SESSION_LOAD_RESOURCES_DONE\n");
+	pr_err("AERA_HFI_DONE sid=%u what=LOAD_RESOURCES_DONE err=%#x\n",
+		pkt->sid, pkt->error_type);
 
 	cmd_done.device_id = device_id;
 	cmd_done.inst_id = (void *)(uintptr_t)pkt->sid;
@@ -912,6 +916,8 @@ static int hfi_process_session_start_done(u32 device_id,
 		return -E2BIG;
 	}
 	s_vpr_h(pkt->sid, "RECEIVED: SESSION_START_DONE\n");
+	pr_err("AERA_HFI_DONE sid=%u what=START_DONE err=%#x\n",
+		pkt->sid, pkt->error_type);
 
 	cmd_done.device_id = device_id;
 	cmd_done.inst_id = (void *)(uintptr_t)pkt->sid;
@@ -936,6 +942,8 @@ static int hfi_process_session_stop_done(u32 device_id,
 		return -E2BIG;
 	}
 	s_vpr_h(pkt->sid, "RECEIVED: SESSION_STOP_DONE\n");
+	pr_err("AERA_HFI_DONE sid=%u what=STOP_DONE err=%#x\n",
+		pkt->sid, pkt->error_type);
 
 	cmd_done.device_id = device_id;
 	cmd_done.inst_id = (void *)(uintptr_t)pkt->sid;
@@ -961,6 +969,8 @@ static int hfi_process_session_rel_res_done(u32 device_id,
 		return -E2BIG;
 	}
 	s_vpr_h(pkt->sid, "RECEIVED: SESSION_RELEASE_RESOURCES_DONE\n");
+	pr_err("AERA_HFI_DONE sid=%u what=RELEASE_RESOURCES_DONE err=%#x\n",
+		pkt->sid, pkt->error_type);
 
 	cmd_done.device_id = device_id;
 	cmd_done.inst_id = (void *)(uintptr_t)pkt->sid;
@@ -987,6 +997,8 @@ static int hfi_process_session_rel_buf_done(u32 device_id,
 		return -E2BIG;
 	}
 	s_vpr_h(pkt->sid, "RECEIVED:SESSION_RELEASE_BUFFER_DONE\n");
+	pr_err("AERA_HFI_DONE sid=%u what=RELEASE_BUFFER_DONE err=%#x\n",
+		pkt->sid, pkt->error_type);
 
 	cmd_done.device_id = device_id;
 	cmd_done.size = sizeof(struct msm_vidc_cb_cmd_done);
@@ -1015,6 +1027,8 @@ static int hfi_process_session_register_buffer_done(u32 device_id,
 		return -E2BIG;
 	}
 	s_vpr_h(pkt->sid, "RECEIVED: SESSION_REGISTER_BUFFERS_DONE\n");
+	pr_err("AERA_HFI_DONE sid=%u what=REGISTER_BUFFERS_DONE err=%#x\n",
+		pkt->sid, pkt->error_type);
 
 	cmd_done.device_id = device_id;
 	cmd_done.size = sizeof(struct msm_vidc_cb_cmd_done);
@@ -1042,6 +1056,8 @@ static int hfi_process_session_unregister_buffer_done(u32 device_id,
 		return -E2BIG;
 	}
 	s_vpr_h(pkt->sid, "RECEIVED: SESSION_UNREGISTER_BUFFERS_DONE\n");
+	pr_err("AERA_HFI_DONE sid=%u what=UNREGISTER_BUFFERS_DONE err=%#x\n",
+		pkt->sid, pkt->error_type);
 
 	cmd_done.device_id = device_id;
 	cmd_done.size = sizeof(struct msm_vidc_cb_cmd_done);

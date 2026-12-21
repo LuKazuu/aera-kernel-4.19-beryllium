@@ -2338,6 +2338,8 @@ static int venus_hfi_session_init(void *device, void *inst_id,
 	s->codec = codec_type;
 	s->domain = session_type;
 	s->sid = sid;
+	pr_err("AERA_HFI_INIT sid=%u dec=%d codec=%d domain=%d\n",
+		s->sid, s->is_decoder, s->codec, s->domain);
 	s_vpr_hp(sid, "%s: inst %pK, session %pK, codec 0x%x, domain 0x%x\n",
 		__func__, inst_id, s, s->codec, s->domain);
 
@@ -2377,8 +2379,12 @@ static int __send_session_cmd(struct hal_session *session, int pkt_type)
 
 	rc = call_hfi_pkt_op(device, session_cmd,
 			&pkt, pkt_type, session->sid);
-	if (rc == -EPERM)
+	if (rc == -EPERM) {
+		pr_err("AERA_HFI_CMD sid=%u dec=%d codec=%d cmd=%#x rc=%d eperm_skip\n",
+			session->sid, session->is_decoder,
+			session->codec, pkt_type, rc);
 		return 0;
+	}
 
 	if (rc) {
 		s_vpr_e(session->sid, "send session cmd: create pkt failed\n");
@@ -2389,6 +2395,9 @@ static int __send_session_cmd(struct hal_session *session, int pkt_type)
 		rc = -ENOTEMPTY;
 
 err_create_pkt:
+	pr_err("AERA_HFI_CMD sid=%u dec=%d codec=%d cmd=%#x rc=%d\n",
+		session->sid, session->is_decoder, session->codec,
+		pkt_type, rc);
 	return rc;
 }
 
@@ -2451,6 +2460,12 @@ static int venus_hfi_session_set_buffers(void *sess,
 		rc = -EINVAL;
 		goto err_create_pkt;
 	}
+	pr_err("AERA_HFI_SETBUF sid=%u dec=%d codec=%d type=%#x size=%u num=%u addr=%#x extra_addr=%#x extra_size=%u resp=%u\n",
+		session->sid, session->is_decoder, session->codec,
+		buffer_info->buffer_type, buffer_info->buffer_size,
+		buffer_info->num_buffers, buffer_info->align_device_addr,
+		buffer_info->extradata_addr, buffer_info->extradata_size,
+		buffer_info->response_required);
 	if (buffer_info->buffer_type == HAL_BUFFER_INPUT) {
 		/*
 		 * Hardware doesn't care about input buffers being
@@ -2498,6 +2513,12 @@ static int venus_hfi_session_release_buffers(void *sess,
 		rc = -EINVAL;
 		goto err_create_pkt;
 	}
+	pr_err("AERA_HFI_RELBUF sid=%u dec=%d codec=%d type=%#x size=%u num=%u addr=%#x extra_addr=%#x extra_size=%u resp=%u\n",
+		session->sid, session->is_decoder, session->codec,
+		buffer_info->buffer_type, buffer_info->buffer_size,
+		buffer_info->num_buffers, buffer_info->align_device_addr,
+		buffer_info->extradata_addr, buffer_info->extradata_size,
+		buffer_info->response_required);
 	if (buffer_info->buffer_type == HAL_BUFFER_INPUT) {
 		rc = 0;
 		goto err_create_pkt;
@@ -2542,6 +2563,11 @@ static int venus_hfi_session_register_buffer(void *sess,
 		rc = -EINVAL;
 		goto exit;
 	}
+	pr_err("AERA_HFI_REGBUF sid=%u dec=%d codec=%d type=%#x index=%u size=%u addr=%#x resp=%u client=%u\n",
+		session->sid, session->is_decoder, session->codec,
+		buffer->type, buffer->index, buffer->size,
+		buffer->device_addr, buffer->response_required,
+		buffer->client_data);
 	pkt = (struct hfi_cmd_session_register_buffers_packet *)packet;
 	rc = call_hfi_pkt_op(device, session_register_buffer, pkt,
 			session->sid, buffer);
@@ -2577,6 +2603,11 @@ static int venus_hfi_session_unregister_buffer(void *sess,
 		rc = -EINVAL;
 		goto exit;
 	}
+	pr_err("AERA_HFI_UNREGBUF sid=%u dec=%d codec=%d type=%#x index=%u size=%u addr=%#x resp=%u client=%u\n",
+		session->sid, session->is_decoder, session->codec,
+		buffer->type, buffer->index, buffer->size,
+		buffer->device_addr, buffer->response_required,
+		buffer->client_data);
 	pkt = (struct hfi_cmd_session_unregister_buffers_packet *)packet;
 	rc = call_hfi_pkt_op(device, session_unregister_buffer, pkt,
 			session->sid, buffer);
@@ -2870,6 +2901,9 @@ static int venus_hfi_session_flush(void *sess, enum hal_flush flush_mode)
 	if (__iface_cmdq_write(device, &pkt, session->sid))
 		rc = -ENOTEMPTY;
 err_create_pkt:
+	pr_err("AERA_HFI_FLUSH sid=%u dec=%d codec=%d mode=%d rc=%d\n",
+		session->sid, session->is_decoder, session->codec,
+		flush_mode, rc);
 	mutex_unlock(&device->lock);
 	return rc;
 }
