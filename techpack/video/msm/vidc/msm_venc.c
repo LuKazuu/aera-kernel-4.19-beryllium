@@ -2195,6 +2195,16 @@ int msm_venc_set_secure_mode(struct msm_vidc_inst *inst)
 		}
 	}
 
+	/*
+	 * The Kona bundle sends secure-session unconditionally,
+	 * including the 0 default when the HAL never asked for a
+	 * secure session. On AR50 skip that default; an explicit
+	 * secure request (1) still goes through.
+	 */
+	if (!enable.enable &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
+
 	s_vpr_h(inst->sid, "%s: %d\n", __func__, enable.enable);
 	rc = call_hfi_op(hdev, session_set_property, inst->session,
 		HFI_PROPERTY_PARAM_SECURE_SESSION, &enable, sizeof(enable));
@@ -3274,6 +3284,17 @@ int msm_venc_set_slice_control_mode(struct msm_vidc_inst *inst)
 	}
 
 set_and_exit:
+	/*
+	 * The Kona bundle sends multi-slice unconditionally,
+	 * including OFF/0 when the HAL never asked for slicing
+	 * (single-slice default, or slicing forced off above).
+	 * On AR50 skip that default; explicit max-MB/max-bytes
+	 * slicing still goes through.
+	 */
+	if (slice_mode == HFI_MULTI_SLICE_OFF &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
+
 	multi_slice_control.multi_slice = slice_mode;
 	multi_slice_control.slice_size = slice_val;
 
@@ -3355,6 +3376,16 @@ int msm_venc_set_intra_refresh_mode(struct msm_vidc_inst *inst)
 					"%s: set property failed\n", __func__);
 		}
 	}
+
+	/*
+	 * The Kona bundle sends intra-refresh unconditionally on
+	 * the CBR path, including NONE/0 when the HAL never asked
+	 * for it. On AR50 skip that default; explicit random or
+	 * cyclic intra-refresh still goes through.
+	 */
+	if (intra_refresh.mode == HFI_INTRA_REFRESH_NONE &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
 
 	s_vpr_h(inst->sid, "%s: %d %d\n", __func__,
 			intra_refresh.mode, intra_refresh.mbs);
@@ -3707,6 +3738,17 @@ int msm_venc_set_hp_max_layer(struct msm_vidc_inst *inst)
 	if (ctrl->val)
 		hp_layer = ctrl->val - 1;
 
+	/*
+	 * The Kona bundle sends the hier-P max layer
+	 * unconditionally, including 0 (no layer encoding) when
+	 * the HAL never asked for layers. On AR50 skip that
+	 * default; explicit layer counts and the hybrid-HP path
+	 * still go through.
+	 */
+	if (!inst->hybrid_hp && !hp_layer &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
+
 	if (inst->hybrid_hp) {
 		s_vpr_h(inst->sid, "%s: Hybrid hierp layer: %d\n",
 			__func__, hp_layer);
@@ -3770,6 +3812,17 @@ int msm_venc_set_hp_layer(struct msm_vidc_inst *inst)
 	 */
 	if (ctrl->val)
 		hp_layer = ctrl->val - 1;
+
+	/*
+	 * Same default as the hier-P max layer above: skip the
+	 * unrequested 0 on AR50 during session setup. Explicit
+	 * layer counts still go through, and so does a dynamic
+	 * layer change after start (START_DONE), where 0/1 is an
+	 * explicit request to drop layer encoding.
+	 */
+	if (!hp_layer && inst->state != MSM_VIDC_START_DONE &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
 
 	s_vpr_h(inst->sid, "%s: Hierp enhancement layer: %d\n",
 		__func__, hp_layer);
@@ -3843,6 +3896,17 @@ int msm_venc_set_video_signal_info(struct msm_vidc_inst *inst)
 		signal_info.enable = false;
 	else
 		signal_info.enable = true;
+
+	/*
+	 * The Kona bundle sends video-signal-info
+	 * unconditionally, including the all-zero enable=0 form
+	 * when the HAL never specified color metadata. On AR50
+	 * skip that default; explicit color metadata
+	 * (enable=1) still goes through.
+	 */
+	if (!signal_info.enable &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
 
 	if (signal_info.enable) {
 		signal_info.video_format = MSM_VIDC_NTSC;
@@ -4489,11 +4553,21 @@ int msm_venc_set_extradata(struct msm_vidc_inst *inst)
 
 	codec = get_v4l2_codec(inst);
 	if (inst->prop.extradata_ctrls == EXTRADATA_NONE) {
-		// Disable all Extradata
-		msm_comm_set_extradata(inst,
-			HFI_PROPERTY_PARAM_VENC_LTR_INFO, 0x0);
-		msm_comm_set_extradata(inst,
-			HFI_PROPERTY_PARAM_VENC_ROI_QP_EXTRADATA, 0x0);
+		/*
+		 * The Kona bundle disables LTR/ROI extradata
+		 * unconditionally when none was requested. On AR50
+		 * skip those 0 defaults; explicitly requested
+		 * extradata (enable=1 below) still goes through.
+		 */
+		if (inst->core->platform_data->vpu_ver !=
+		    VPU_VERSION_AR50) {
+			// Disable all Extradata
+			msm_comm_set_extradata(inst,
+				HFI_PROPERTY_PARAM_VENC_LTR_INFO, 0x0);
+			msm_comm_set_extradata(inst,
+				HFI_PROPERTY_PARAM_VENC_ROI_QP_EXTRADATA,
+				0x0);
+		}
 		if (codec == V4L2_PIX_FMT_HEVC) {
 			msm_comm_set_extradata(inst,
 			HFI_PROPERTY_PARAM_VENC_HDR10PLUS_METADATA_EXTRADATA,
