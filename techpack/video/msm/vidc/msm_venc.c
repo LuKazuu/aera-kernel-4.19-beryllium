@@ -1321,8 +1321,11 @@ int msm_venc_s_fmt(struct msm_vidc_inst *inst, struct v4l2_format *f)
 			ARRAY_SIZE(venc_output_formats),
 			f->fmt.pix_mp.pixelformat, inst->sid);
 		if (!fmt_desc) {
-			s_vpr_e(inst->sid, "Invalid fmt set : %x\n",
-				f->fmt.pix_mp.pixelformat);
+			s_vpr_e(inst->sid,
+				"Invalid fmt set : %x type %d %ux%u planes %u\n",
+				f->fmt.pix_mp.pixelformat, f->type,
+				f->fmt.pix_mp.width, f->fmt.pix_mp.height,
+				f->fmt.pix_mp.num_planes);
 			return -EINVAL;
 		}
 		strlcpy(fmt->name, fmt_desc->name, sizeof(fmt->name));
@@ -1368,12 +1371,23 @@ int msm_venc_s_fmt(struct msm_vidc_inst *inst, struct v4l2_format *f)
 		memcpy(f, &fmt->v4l2_fmt, sizeof(struct v4l2_format));
 	} else if (f->type == INPUT_MPLANE) {
 		fmt = &inst->fmts[INPUT_PORT];
+		if (!f->fmt.pix_mp.pixelformat) {
+			s_vpr_e(inst->sid,
+				"pixelformat 0 on input port type %d %ux%u planes %u, assuming NV12_UBWC\n",
+				f->type, f->fmt.pix_mp.width,
+				f->fmt.pix_mp.height,
+				f->fmt.pix_mp.num_planes);
+			f->fmt.pix_mp.pixelformat = V4L2_PIX_FMT_NV12_UBWC;
+		}
 		fmt_desc = msm_comm_get_pixel_fmt_fourcc(venc_input_formats,
 			ARRAY_SIZE(venc_input_formats),
 			f->fmt.pix_mp.pixelformat, inst->sid);
 		if (!fmt_desc) {
-			s_vpr_e(inst->sid, "Invalid fmt set : %x\n",
-				f->fmt.pix_mp.pixelformat);
+			s_vpr_e(inst->sid,
+				"Invalid fmt set : %x type %d %ux%u planes %u\n",
+				f->fmt.pix_mp.pixelformat, f->type,
+				f->fmt.pix_mp.width, f->fmt.pix_mp.height,
+				f->fmt.pix_mp.num_planes);
 			return -EINVAL;
 		}
 		strlcpy(fmt->name, fmt_desc->name, sizeof(fmt->name));
