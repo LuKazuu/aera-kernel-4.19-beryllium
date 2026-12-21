@@ -104,6 +104,11 @@ int msm_vidc_querycap(void *instance, struct v4l2_capability *cap)
 	else
 		return -EINVAL;
 
+	if (inst->session_type == MSM_VIDC_ENCODER)
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG2 querycap: driver %s card %s version %#x device_caps %#x capabilities %#x\n",
+			cap->driver, cap->card, cap->version,
+			cap->device_caps, cap->capabilities);
 	return 0;
 }
 EXPORT_SYMBOL(msm_vidc_querycap);
@@ -111,15 +116,21 @@ EXPORT_SYMBOL(msm_vidc_querycap);
 int msm_vidc_enum_fmt(void *instance, struct v4l2_fmtdesc *f)
 {
 	struct msm_vidc_inst *inst = instance;
+	int rc = -EINVAL;
 
 	if (!inst || !f)
 		return -EINVAL;
 
 	if (inst->session_type == MSM_VIDC_DECODER)
-		return msm_vdec_enum_fmt(instance, f);
+		rc = msm_vdec_enum_fmt(instance, f);
 	else if (inst->session_type == MSM_VIDC_ENCODER)
-		return msm_venc_enum_fmt(instance, f);
-	return -EINVAL;
+		rc = msm_venc_enum_fmt(instance, f);
+	if (inst->session_type == MSM_VIDC_ENCODER)
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG2 enum_fmt: type %d index %d rc %d pixelfmt %#x flags %#x desc %s\n",
+			f->type, f->index, rc, f->pixelformat, f->flags,
+			f->description);
+	return rc;
 }
 EXPORT_SYMBOL(msm_vidc_enum_fmt);
 
@@ -137,6 +148,10 @@ int msm_vidc_query_ctrl(void *instance, struct v4l2_queryctrl *q_ctrl)
 
 	ctrl = v4l2_ctrl_find(&inst->ctrl_handler, q_ctrl->id);
 	if (!ctrl) {
+		if (inst->session_type == MSM_VIDC_ENCODER)
+			s_vpr_e(inst->sid,
+				"AERA_VIDC_DIAG2 query_ctrl: id %#x rc %d not found\n",
+				q_ctrl->id, -EINVAL);
 		s_vpr_e(inst->sid, "%s: get_ctrl failed for id %d\n",
 			__func__, q_ctrl->id);
 		return -EINVAL;
@@ -159,6 +174,12 @@ int msm_vidc_query_ctrl(void *instance, struct v4l2_queryctrl *q_ctrl)
 		"query ctrl: %s: min %d, max %d, default %d step %d flags %#x\n",
 		ctrl->name, q_ctrl->minimum, q_ctrl->maximum,
 		q_ctrl->default_value, q_ctrl->step, q_ctrl->flags);
+	if (inst->session_type == MSM_VIDC_ENCODER)
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG2 query_ctrl: id %#x name %s type %d min %d max %d default %d step %d flags %#x rc %d\n",
+			q_ctrl->id, ctrl->name, ctrl->type, q_ctrl->minimum,
+			q_ctrl->maximum, q_ctrl->default_value, q_ctrl->step,
+			q_ctrl->flags, rc);
 	return rc;
 }
 EXPORT_SYMBOL(msm_vidc_query_ctrl);
@@ -209,10 +230,25 @@ int msm_vidc_s_fmt(void *instance, struct v4l2_format *f)
 	if (!inst || !f)
 		return -EINVAL;
 
+	if (inst->session_type == MSM_VIDC_ENCODER)
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG2 s_fmt in: type %d wxh %dx%d pixelfmt %#x num_planes %d size0 %d stride0 %d\n",
+			f->type, f->fmt.pix_mp.width, f->fmt.pix_mp.height,
+			f->fmt.pix_mp.pixelformat, f->fmt.pix_mp.num_planes,
+			f->fmt.pix_mp.plane_fmt[0].sizeimage,
+			f->fmt.pix_mp.plane_fmt[0].bytesperline);
 	if (inst->session_type == MSM_VIDC_DECODER)
 		rc = msm_vdec_s_fmt(instance, f);
 	if (inst->session_type == MSM_VIDC_ENCODER)
 		rc = msm_venc_s_fmt(instance, f);
+	if (inst->session_type == MSM_VIDC_ENCODER)
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG2 s_fmt out: type %d rc %d wxh %dx%d pixelfmt %#x num_planes %d size0 %d stride0 %d\n",
+			f->type, rc, f->fmt.pix_mp.width,
+			f->fmt.pix_mp.height, f->fmt.pix_mp.pixelformat,
+			f->fmt.pix_mp.num_planes,
+			f->fmt.pix_mp.plane_fmt[0].sizeimage,
+			f->fmt.pix_mp.plane_fmt[0].bytesperline);
 
 	s_vpr_h(inst->sid,
 		"s_fmt: type %d wxh %dx%d pixelfmt %#x num_planes %d size[0] %d size[1] %d in_reconfig %d\n",
@@ -232,10 +268,23 @@ int msm_vidc_g_fmt(void *instance, struct v4l2_format *f)
 	if (!inst || !f)
 		return -EINVAL;
 
+	if (inst->session_type == MSM_VIDC_ENCODER)
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG2 g_fmt in: type %d wxh %dx%d pixelfmt %#x num_planes %d\n",
+			f->type, f->fmt.pix_mp.width, f->fmt.pix_mp.height,
+			f->fmt.pix_mp.pixelformat, f->fmt.pix_mp.num_planes);
 	if (inst->session_type == MSM_VIDC_DECODER)
 		rc = msm_vdec_g_fmt(instance, f);
 	if (inst->session_type == MSM_VIDC_ENCODER)
 		rc = msm_venc_g_fmt(instance, f);
+	if (inst->session_type == MSM_VIDC_ENCODER)
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG2 g_fmt out: type %d rc %d wxh %dx%d pixelfmt %#x num_planes %d size0 %d stride0 %d\n",
+			f->type, rc, f->fmt.pix_mp.width,
+			f->fmt.pix_mp.height, f->fmt.pix_mp.pixelformat,
+			f->fmt.pix_mp.num_planes,
+			f->fmt.pix_mp.plane_fmt[0].sizeimage,
+			f->fmt.pix_mp.plane_fmt[0].bytesperline);
 
 	s_vpr_h(inst->sid,
 		"g_fmt: type %d wxh %dx%d pixelfmt %#x num_planes %d size[0] %d size[1] %d in_reconfig %d\n",
@@ -250,11 +299,17 @@ EXPORT_SYMBOL(msm_vidc_g_fmt);
 int msm_vidc_s_ctrl(void *instance, struct v4l2_control *control)
 {
 	struct msm_vidc_inst *inst = instance;
+	int rc;
 
 	if (!inst || !control)
 		return -EINVAL;
 
-	return msm_comm_s_ctrl(instance, control);
+	rc = msm_comm_s_ctrl(instance, control);
+	if (inst->session_type == MSM_VIDC_ENCODER)
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG2 s_ctrl: id %#x value %d rc %d\n",
+			control->id, control->value, rc);
+	return rc;
 }
 EXPORT_SYMBOL(msm_vidc_s_ctrl);
 
@@ -273,6 +328,11 @@ int msm_vidc_g_ctrl(void *instance, struct v4l2_control *control)
 		if (!rc)
 			control->value = ctrl->val;
 	}
+	if (inst->session_type == MSM_VIDC_ENCODER)
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG2 g_ctrl: id %#x name %s value %d rc %d found %d\n",
+			control->id, ctrl ? ctrl->name : "none",
+			control->value, rc, ctrl ? 1 : 0);
 
 	return rc;
 }
@@ -570,6 +630,10 @@ int msm_vidc_enum_framesizes(void *instance, struct v4l2_frmsizeenum *fsize)
 		return -EINVAL;
 
 	capability = &inst->capability;
+	if (inst->session_type == MSM_VIDC_ENCODER)
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG2 enum_framesizes in: index %d pixelfmt %#x\n",
+			fsize->index, fsize->pixel_format);
 	fsize->type = V4L2_FRMSIZE_TYPE_STEPWISE;
 	fsize->stepwise.min_width = capability->cap[CAP_FRAME_WIDTH].min;
 	fsize->stepwise.max_width = capability->cap[CAP_FRAME_WIDTH].max;
@@ -579,6 +643,15 @@ int msm_vidc_enum_framesizes(void *instance, struct v4l2_frmsizeenum *fsize)
 	fsize->stepwise.max_height = capability->cap[CAP_FRAME_HEIGHT].max;
 	fsize->stepwise.step_height =
 		capability->cap[CAP_FRAME_HEIGHT].step_size;
+	if (inst->session_type == MSM_VIDC_ENCODER)
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG2 enum_framesizes out: index %d pixelfmt %#x type %d w %d-%d step %d h %d-%d step %d rc 0\n",
+			fsize->index, fsize->pixel_format, fsize->type,
+			fsize->stepwise.min_width, fsize->stepwise.max_width,
+			fsize->stepwise.step_width,
+			fsize->stepwise.min_height,
+			fsize->stepwise.max_height,
+			fsize->stepwise.step_height);
 	return 0;
 }
 EXPORT_SYMBOL(msm_vidc_enum_framesizes);
