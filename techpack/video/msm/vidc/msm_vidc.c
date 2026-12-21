@@ -828,6 +828,11 @@ static inline int start_streaming(struct msm_vidc_inst *inst)
 	}
 
 	rc = msm_comm_try_get_bufreqs(inst);
+	if (rc) {
+		s_vpr_e(inst->sid,
+			"Failed to get buffer requirements: %d\n", rc);
+		goto fail_start;
+	}
 
 	rc = msm_comm_check_memory_supported(inst);
 	if (rc) {

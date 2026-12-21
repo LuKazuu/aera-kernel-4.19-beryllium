@@ -1340,6 +1340,10 @@ int msm_vdec_set_seqchng_at_syncframe(struct msm_vidc_inst *inst)
 	if (!hfi_property.enable)
 		return 0;
 
+	/* Same AR50 limitation as HDR10_HIST extradata above. */
+	if (inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
+
 	s_vpr_h(inst->sid, "%s: %#x\n", __func__, hfi_property.enable);
 	rc = call_hfi_op(hdev, session_set_property, inst->session,
 		HFI_PROPERTY_PARAM_VDEC_SEQCHNG_AT_SYNCFRM, &hfi_property,
@@ -1411,7 +1415,14 @@ int msm_vdec_set_extradata(struct msm_vidc_inst *inst)
 		HFI_PROPERTY_PARAM_VDEC_INTERLACE_VIDEO_EXTRADATA, 0x1);
 	msm_comm_set_extradata(inst, display_info, 0x1);
 
-	if (codec == V4L2_PIX_FMT_VP9 || codec == V4L2_PIX_FMT_HEVC) {
+	/*
+	 * HDR10 histogram extradata is an Iris-generation property;
+	 * the AR50 firmware on SDM845 does not know it (it was absent
+	 * from the msmnile driver that worked on this SoC), so only
+	 * request it on newer Venus generations.
+	 */
+	if ((codec == V4L2_PIX_FMT_VP9 || codec == V4L2_PIX_FMT_HEVC) &&
+		inst->core->platform_data->vpu_ver != VPU_VERSION_AR50) {
 		msm_comm_set_extradata(inst,
 			HFI_PROPERTY_PARAM_VDEC_HDR10_HIST_EXTRADATA, 0x1);
 	}
