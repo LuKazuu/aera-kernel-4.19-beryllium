@@ -780,6 +780,27 @@ static inline int start_streaming(struct msm_vidc_inst *inst)
 		goto fail_start;
 	}
 
+	/*
+	 * AR50 encoder: force a firmware round-trip right after the
+	 * property bundle, before load/start. The bundle is
+	 * fire-and-forget; without a sync point a rejected value
+	 * surfaces only as an async session error after qbuf.
+	 * Buffer requirements are queried again below as usual;
+	 * this call only synchronizes with firmware.
+	 */
+	if (is_encode_session(inst) &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50) {
+		union hal_get_property hprop;
+
+		rc = msm_comm_try_get_buff_req(inst, &hprop);
+		if (rc) {
+			s_vpr_e(inst->sid,
+				"%s: bufreq sync failed: %d\n",
+				__func__, rc);
+			goto fail_start;
+		}
+	}
+
 	b.buffer_type = HFI_BUFFER_OUTPUT;
 	if (inst->session_type == MSM_VIDC_DECODER &&
 		is_secondary_output_mode(inst)) {
