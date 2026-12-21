@@ -137,10 +137,8 @@ int msm_vidc_query_ctrl(void *instance, struct v4l2_queryctrl *q_ctrl)
 
 	ctrl = v4l2_ctrl_find(&inst->ctrl_handler, q_ctrl->id);
 	if (!ctrl) {
-		s_vpr_e(inst->sid,
-			"AERA_VIDC_DIAG query_ctrl fail: session=%d id=%#x (%u) "
-			"rc=%d\n",
-			inst->session_type, q_ctrl->id, q_ctrl->id, -EINVAL);
+		s_vpr_e(inst->sid, "%s: get_ctrl failed for id %d\n",
+			__func__, q_ctrl->id);
 		return -EINVAL;
 	}
 	q_ctrl->minimum = ctrl->minimum;
@@ -161,14 +159,6 @@ int msm_vidc_query_ctrl(void *instance, struct v4l2_queryctrl *q_ctrl)
 		"query ctrl: %s: min %d, max %d, default %d step %d flags %#x\n",
 		ctrl->name, q_ctrl->minimum, q_ctrl->maximum,
 		q_ctrl->default_value, q_ctrl->step, q_ctrl->flags);
-	if (q_ctrl->id == V4L2_CID_MPEG_VIDC_VENC_BITRATE_SAVINGS ||
-		q_ctrl->id == V4L2_CID_MPEG_VIDC_VIDEO_ROI_TYPE)
-		s_vpr_e(inst->sid,
-			"AERA_VIDC_DIAG query_ctrl hit: session=%d id=%#x name=%s "
-			"min=%d max=%d default=%d step=%d flags=%#x\n",
-			inst->session_type, q_ctrl->id, ctrl->name,
-			q_ctrl->minimum, q_ctrl->maximum,
-			q_ctrl->default_value, q_ctrl->step, q_ctrl->flags);
 	return rc;
 }
 EXPORT_SYMBOL(msm_vidc_query_ctrl);
