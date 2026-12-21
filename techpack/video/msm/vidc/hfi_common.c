@@ -2229,6 +2229,18 @@ static int venus_hfi_session_set_property(void *sess,
 		goto err_set_prop;
 	}
 	s_vpr_h(session->sid, "in set_prop,with prop id: %#x\n", ptype);
+	{
+		u32 *w = pdata;
+		u32 n = size / sizeof(u32);
+
+		pr_err("AERA_HFI_PROP sid=%u dec=%d codec=%d prop=%#x size=%u w=%08x %08x %08x %08x %08x %08x %08x %08x\n",
+			session->sid, session->is_decoder, session->codec,
+			ptype, size,
+			n > 0 ? w[0] : 0, n > 1 ? w[1] : 0,
+			n > 2 ? w[2] : 0, n > 3 ? w[3] : 0,
+			n > 4 ? w[4] : 0, n > 5 ? w[5] : 0,
+			n > 6 ? w[6] : 0, n > 7 ? w[7] : 0);
+	}
 
 	rc = call_hfi_pkt_op(device, session_set_property,
 			pkt, session->sid, ptype, pdata, size);
