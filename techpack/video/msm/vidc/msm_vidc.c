@@ -23,6 +23,17 @@
 
 #define MAX_EVENTS 30
 
+/*
+ * AR50 encoder buffer-count ceiling. The Codec2 HAL requests
+ * VIDEO_MAX_FRAME (64) buffers on both ports and the count is
+ * forwarded to firmware as BUFFER_COUNT_ACTUAL; the session then
+ * dies with 0x1008 right after the first ETB/FTB pair. Clamp the
+ * queue itself (not just the reported count) so vb2, the HAL and
+ * firmware all agree. 16 is 4x the encoder count_min of 4, so the
+ * pipeline keeps ample depth while staying far below 64.
+ */
+#define AR50_ENC_MAX_BUFFERS 16
+
 static int try_get_ctrl_for_instance(struct msm_vidc_inst *inst,
 	struct v4l2_ctrl *ctrl);
 
@@ -655,6 +666,15 @@ static int msm_vidc_queue_setup(struct vb2_queue *q,
 	if (!inst || !inst->core || !inst->core->device) {
 		d_vpr_e("%s: invalid params %pK\n", __func__, inst);
 		return -EINVAL;
+	}
+
+	if (is_encode_session(inst) &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50 &&
+	    *num_buffers > AR50_ENC_MAX_BUFFERS) {
+		s_vpr_h(inst->sid,
+			"%s: AR50 encoder buffers %d clamped to %d\n",
+			__func__, *num_buffers, AR50_ENC_MAX_BUFFERS);
+		*num_buffers = AR50_ENC_MAX_BUFFERS;
 	}
 
 	switch (q->type) {
