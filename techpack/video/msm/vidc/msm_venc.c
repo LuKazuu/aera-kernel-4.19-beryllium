@@ -2312,6 +2312,10 @@ int msm_venc_set_idr_period(struct msm_vidc_inst *inst)
 	if (codec != V4L2_PIX_FMT_H264 && codec != V4L2_PIX_FMT_HEVC)
 		return 0;
 
+	/* Tier-3: Kona hardcodes IDR=1; msmnile only sends when HAL sets ctrl (default 15). Skip AR50. */
+	if (inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
+
 	idr_period.idr_period = 1;
 
 	s_vpr_h(inst->sid, "%s: %d\n", __func__, idr_period.idr_period);
@@ -2759,6 +2763,8 @@ int msm_venc_set_bitrate(struct msm_vidc_inst *inst)
 		return 0;
 	}
 
+	/* Tier-3: Kona hardcodes BITRATE_TYPE=0; msmnile default ENABLE, only sent when HAL sets it. Skip AR50. */
+	if (inst->core->platform_data->vpu_ver != VPU_VERSION_AR50) {
 	enable.enable = 0;
 	s_vpr_h(inst->sid, "%s: bitrate type: %d\n",
 		__func__, enable.enable);
@@ -2768,6 +2774,7 @@ int msm_venc_set_bitrate(struct msm_vidc_inst *inst)
 	if (rc) {
 		s_vpr_e(inst->sid, "%s: set property failed\n", __func__);
 		return rc;
+	}
 	}
 
 	bitrate.bit_rate = inst->clk_data.bitrate;
@@ -3170,6 +3177,10 @@ int msm_venc_set_entropy_mode(struct msm_vidc_inst *inst)
 	hdev = inst->core->device;
 
 	if (get_v4l2_codec(inst) != V4L2_PIX_FMT_H264)
+		return 0;
+
+	/* Tier-3: Kona CABAC default unconditional; msmnile CAVLC default, only when HAL sets it. Skip AR50. */
+	if (inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
 		return 0;
 
 	entropy.entropy_mode = inst->entropy_mode;
@@ -4136,6 +4147,10 @@ int msm_venc_set_8x8_transform(struct msm_vidc_inst *inst)
 			__func__, inst->profile);
 		return 0;
 	}
+
+	/* Tier-3: Kona sends 8x8 transform unconditional (High); msmnile only when HAL sets it. Skip AR50. */
+	if (inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
 
 	ctrl = get_ctrl(inst, V4L2_CID_MPEG_VIDEO_H264_8X8_TRANSFORM);
 	enable.enable = !!ctrl->val;
