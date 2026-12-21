@@ -897,6 +897,110 @@ static struct msm_vidc_codec_capability kona_capabilities[] = {
 };
 
 /*
+ * SDM845 (Venus AR50) capabilities. The Kona tree shipped sdm845_data
+ * without .codecs/.codec_caps, so msm_comm_init_core() failed with
+ * "invalid codecs" after the firmware was already loaded. Values are
+ * SDM845 limits, not Kona's: vendor media_codecs_c2.xml caps the AVC
+ * decoder at 4096x2304 with AVC level 6.0, decode is 4K60, encode
+ * 4K30 (1080p240 slow-motion), max-hw-load in sdm845_common_data is
+ * 4096x2176@90. No 8K claims.
+ */
+static struct msm_vidc_codec_capability sdm845_capabilities[] = {
+	/* {cap_type, domains, codecs, min, max, step_size, default_value} */
+	{CAP_FRAME_WIDTH, DEC, CODECS_ALL, 96, 4096, 1, 1920},
+	{CAP_FRAME_HEIGHT, DEC, CODECS_ALL, 96, 2304, 1, 1080},
+	{CAP_FRAME_WIDTH, ENC, CODECS_ALL, 96, 4096, 2, 1920},
+	{CAP_FRAME_HEIGHT, ENC, CODECS_ALL, 96, 2304, 2, 1080},
+	/* (4096 * 2304) / 256 */
+	{CAP_MBS_PER_FRAME, DOMAINS_ALL, CODECS_ALL, 36, 36864, 1, 8160},
+	/* decode 4096x2304@60 */
+	{CAP_MBS_PER_SECOND, DEC, CODECS_ALL, 36, 2211840, 1, 2211840},
+	/* encode 1920x1088@240 slow-motion (above 4096x2304@30) */
+	{CAP_MBS_PER_SECOND, ENC, CODECS_ALL, 36, 1958400, 1, 1958400},
+	{CAP_FRAMERATE, DOMAINS_ALL, CODECS_ALL, 1, 240, 1, 30},
+	{CAP_OPERATINGRATE, DOMAINS_ALL, CODECS_ALL, 1, 240, 1, 30},
+	{CAP_BITRATE, DOMAINS_ALL, CODECS_ALL, 1, 100000000, 1, 20000000},
+	{CAP_CABAC_BITRATE, ENC, H264, 1, 100000000, 1, 20000000},
+	{CAP_SCALE_X, ENC, CODECS_ALL, 8192, 65536, 1, 8192},
+	{CAP_SCALE_Y, ENC, CODECS_ALL, 8192, 65536, 1, 8192},
+	{CAP_SCALE_X, DEC, CODECS_ALL, 65536, 65536, 1, 65536},
+	{CAP_SCALE_Y, DEC, CODECS_ALL, 65536, 65536, 1, 65536},
+	{CAP_BFRAME, ENC, H264|HEVC, 0, 1, 1, 0},
+	{CAP_HIER_P_NUM_ENH_LAYERS, ENC, H264|HEVC, 0, 6, 1, 0},
+	{CAP_LTR_COUNT, ENC, H264|HEVC, 0, 2, 1, 0},
+	/* ((1920 * 1088) / 256) * 30 fps */
+	{CAP_MBS_PER_SECOND_POWER_SAVE, ENC, CODECS_ALL,
+		0, 244800, 1, 244800},
+	{CAP_I_FRAME_QP, ENC, H264|HEVC, 0, 51, 1, 10},
+	{CAP_P_FRAME_QP, ENC, H264|HEVC, 0, 51, 1, 20},
+	{CAP_B_FRAME_QP, ENC, H264|HEVC, 0, 51, 1, 20},
+	{CAP_I_FRAME_QP, ENC, VP8|VP9, 0, 127, 1, 20},
+	{CAP_P_FRAME_QP, ENC, VP8|VP9, 0, 127, 1, 40},
+	{CAP_B_FRAME_QP, ENC, VP8|VP9, 0, 127, 1, 40},
+	{CAP_SLICE_BYTE, ENC, H264|HEVC, 1, 128, 1, 10},
+	{CAP_SLICE_MB, ENC, H264|HEVC, 1, 128, 1, 10},
+	{CAP_MAX_VIDEOCORES, DOMAINS_ALL, CODECS_ALL, 0, 1, 1, 1},
+
+	/* VP8 specific: decode 4K30, encode 1080p30 */
+	{CAP_FRAME_WIDTH, DEC, VP8, 96, 4096, 1, 1920},
+	{CAP_FRAME_HEIGHT, DEC, VP8, 96, 2304, 1, 1080},
+	{CAP_FRAME_WIDTH, ENC, VP8, 96, 1920, 2, 1920},
+	{CAP_FRAME_HEIGHT, ENC, VP8, 96, 1088, 2, 1080},
+	{CAP_MBS_PER_FRAME, DEC, VP8, 36, 36864, 1, 8160},
+	/* (1920 * 1088) / 256 */
+	{CAP_MBS_PER_FRAME, ENC, VP8, 36, 8160, 1, 8160},
+	/* (4096 * 2304 / 256) * 30 */
+	{CAP_MBS_PER_SECOND, DEC, VP8, 36, 1105920, 1, 244800},
+	/* ((1920 * 1088) / 256) * 30 */
+	{CAP_MBS_PER_SECOND, ENC, VP8, 36, 244800, 1, 244800},
+	{CAP_FRAMERATE, ENC, VP8, 1, 30, 1, 30},
+	{CAP_FRAMERATE, DEC, VP8, 1, 60, 1, 30},
+	{CAP_BITRATE, ENC, VP8, 1, 40000000, 1, 20000000},
+	{CAP_BITRATE, DEC, VP8, 1, 100000000, 1, 20000000},
+
+	/* Mpeg2 decoder specific */
+	{CAP_FRAME_WIDTH, DEC, MPEG2, 96, 1920, 1, 1920},
+	{CAP_FRAME_HEIGHT, DEC, MPEG2, 96, 1920, 1, 1080},
+	/* (1920 * 1088) / 256 */
+	{CAP_MBS_PER_FRAME, DEC, MPEG2, 36, 8160, 1, 8160},
+	/* ((1920 * 1088) / 256) * 30 */
+	{CAP_MBS_PER_SECOND, DEC, MPEG2, 36, 244800, 1, 244800},
+	{CAP_FRAMERATE, DEC, MPEG2, 1, 30, 1, 30},
+	{CAP_BITRATE, DEC, MPEG2, 1, 40000000, 1, 20000000},
+
+	/* Secure usecase specific */
+	{CAP_SECURE_FRAME_WIDTH, DOMAINS_ALL, CODECS_ALL, 96, 4096, 1, 1920},
+	{CAP_SECURE_FRAME_HEIGHT, DOMAINS_ALL, CODECS_ALL, 96, 2304, 1, 1080},
+	/* (4096 * 2304) / 256 */
+	{CAP_SECURE_MBS_PER_FRAME, DOMAINS_ALL, CODECS_ALL, 36, 36864, 1, 36864},
+	{CAP_SECURE_BITRATE, DOMAINS_ALL, CODECS_ALL, 1, 40000000, 1, 20000000},
+
+	/* Level for AVC and HEVC encoder specific.
+	 * Default for levels is UNKNOWN value. But if we use unknown
+	 * value here to set as default, max value needs to be set to
+	 * unknown as well, which creates a problem of allowing client
+	 * to set higher level than supported
+	 */
+	{CAP_H264_LEVEL, ENC, H264, V4L2_MPEG_VIDEO_H264_LEVEL_1_0,
+				V4L2_MPEG_VIDEO_H264_LEVEL_5_1, 1,
+				V4L2_MPEG_VIDEO_H264_LEVEL_5_1},
+	{CAP_HEVC_LEVEL, ENC, HEVC, V4L2_MPEG_VIDEO_HEVC_LEVEL_1,
+				V4L2_MPEG_VIDEO_HEVC_LEVEL_5_1, 1,
+				V4L2_MPEG_VIDEO_HEVC_LEVEL_5_1},
+
+	/* Level for AVC and HEVC decoder specific. AVC level 6.0 is
+	 * what the vendor XML/HAL advertises on SDM845 (observed on
+	 * the stock Clover kernel); HEVC decode is 4K60 Main10.
+	 */
+	{CAP_H264_LEVEL, DEC, H264, V4L2_MPEG_VIDEO_H264_LEVEL_1_0,
+				V4L2_MPEG_VIDEO_H264_LEVEL_6_0, 1,
+				V4L2_MPEG_VIDEO_H264_LEVEL_5_1},
+	{CAP_HEVC_LEVEL, DEC, HEVC, V4L2_MPEG_VIDEO_HEVC_LEVEL_1,
+				V4L2_MPEG_VIDEO_HEVC_LEVEL_5_1, 1,
+				V4L2_MPEG_VIDEO_HEVC_LEVEL_5_1},
+};
+
+/*
  * Custom conversion coefficients for resolution: 176x144 negative
  * coeffs are converted to s4.9 format
  * (e.g. -22 converted to ((1 << 13) - 22)
@@ -2035,6 +2139,10 @@ static struct msm_vidc_platform_data sdm845_data = {
 	.vpu_ver = VPU_VERSION_AR50,
 	.num_vpp_pipes = 0x1,
 	.ubwc_config = 0x0,
+	.codecs = default_codecs,
+	.codecs_count = ARRAY_SIZE(default_codecs),
+	.codec_caps = sdm845_capabilities,
+	.codec_caps_count = ARRAY_SIZE(sdm845_capabilities),
 	.max_inst_count = MAX_SUPPORTED_INSTANCES,
 };
 

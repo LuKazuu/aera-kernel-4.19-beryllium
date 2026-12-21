@@ -525,6 +525,10 @@ static int __acquire_regulator(struct regulator_info *rinfo,
 {
 	int rc = 0;
 
+	/* Resources may already be deinited after a failed core init */
+	if (!rinfo->regulator)
+		return -ENODEV;
+
 	if (rinfo->has_hw_power_collapse) {
 		rc = regulator_set_mode(rinfo->regulator,
 				REGULATOR_MODE_NORMAL);
@@ -557,6 +561,9 @@ static int __acquire_regulator(struct regulator_info *rinfo,
 static int __hand_off_regulator(struct regulator_info *rinfo, u32 sid)
 {
 	int rc = 0;
+
+	if (!rinfo->regulator)
+		return -ENODEV;
 
 	if (rinfo->has_hw_power_collapse) {
 		rc = regulator_set_mode(rinfo->regulator,
@@ -995,6 +1002,9 @@ static int __vote_bandwidth(struct bus_info *bus, unsigned long ab_kbps,
 {
 	int rc = 0;
 	uint64_t ab = 0, ib = 0;
+
+	if (!bus || !bus->client)
+		return -ENODEV;
 
 	/* Bus Driver expects values in Bps */
 	ab = ab_kbps * 1000;
@@ -2105,9 +2115,9 @@ static int venus_hfi_core_init(void *device)
 	mutex_unlock(&dev->lock);
 	return rc;
 err_core_init:
-	__set_state(dev, VENUS_STATE_DEINIT);
 	__unload_fw(dev);
 err_load_fw:
+	__set_state(dev, VENUS_STATE_DEINIT);
 	d_vpr_e("Core init failed\n");
 	mutex_unlock(&dev->lock);
 	return rc;
@@ -3749,7 +3759,8 @@ static void __deinit_bus(struct venus_hfi_device *device)
 	device->bus_vote = DEFAULT_BUS_VOTE;
 
 	venus_hfi_for_each_bus_reverse(device, bus) {
-		msm_bus_scale_unregister(bus->client);
+		if (bus->client)
+			msm_bus_scale_unregister(bus->client);
 		bus->client = NULL;
 	}
 }
@@ -4005,6 +4016,9 @@ static int __disable_regulator(struct regulator_info *rinfo,
 {
 	int rc = 0;
 
+	if (!rinfo->regulator)
+		return 0;
+
 	d_vpr_h("Disabling regulator %s\n", rinfo->name);
 
 	/*
@@ -4068,6 +4082,13 @@ static int __enable_regulators(struct venus_hfi_device *device, u32 sid)
 	s_vpr_h(sid, "Enabling regulators\n");
 
 	venus_hfi_for_each_regulator(device, rinfo) {
+		if (!rinfo->regulator) {
+			s_vpr_e(sid, "%s: regulator %s not acquired\n",
+				__func__, rinfo->name);
+			rc = -ENODEV;
+			goto err_reg_enable_failed;
+		}
+
 		if (regulator_is_enabled(rinfo->regulator))
 			s_vpr_e(sid, "%s: regulator %s already enabled\n",
 				__func__, rinfo->name);

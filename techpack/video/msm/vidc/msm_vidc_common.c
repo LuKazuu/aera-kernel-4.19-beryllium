@@ -3062,6 +3062,17 @@ static int msm_comm_init_core(struct msm_vidc_inst *inst)
 		goto core_already_inited;
 	}
 	s_vpr_h(inst->sid, "%s: core %pK\n", __func__, core);
+	/*
+	 * Validate platform codecs before core_init loads the firmware:
+	 * failing after FW load leaves Venus powered with core state
+	 * UNINIT, and the retry then deinits resources under a device
+	 * still marked INIT (NULL regulator panic in __venus_power_on).
+	 */
+	if (!core->resources.codecs || !core->resources.codecs_count) {
+		s_vpr_e(inst->sid, "%s: invalid codecs\n", __func__);
+		mutex_unlock(&core->lock);
+		return -EINVAL;
+	}
 	rc = call_hfi_op(hdev, core_init, hdev->hfi_device_data);
 	if (rc) {
 		s_vpr_e(inst->sid, "Failed to init core, id = %d\n",
