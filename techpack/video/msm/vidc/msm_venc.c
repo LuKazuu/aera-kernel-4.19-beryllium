@@ -2726,6 +2726,11 @@ int msm_venc_set_input_timestamp_rc(struct msm_vidc_inst *inst)
 	 */
 	enable.enable = !!ctrl->val;
 
+	/* Tier-2: skip the unrequested 0 default on AR50. */
+	if (!enable.enable &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
+
 	s_vpr_h(inst->sid, "%s: %d\n", __func__, enable.enable);
 	rc = call_hfi_op(hdev, session_set_property, inst->session,
 		HFI_PROPERTY_PARAM_VENC_DISABLE_RC_TIMESTAMP, &enable,
@@ -3618,6 +3623,11 @@ int msm_venc_set_au_delimiter_mode(struct msm_vidc_inst *inst)
 	ctrl = get_ctrl(inst, V4L2_CID_MPEG_VIDC_VIDEO_AU_DELIMITER);
 	enable.enable = !!ctrl->val;
 
+	/* Tier-2: skip the unrequested 0 default on AR50. */
+	if (!enable.enable &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+		return 0;
+
 	s_vpr_h(inst->sid, "%s: %d\n", __func__, enable.enable);
 	rc = call_hfi_op(hdev, session_set_property, inst->session,
 		HFI_PROPERTY_PARAM_VENC_GENERATE_AUDNAL, &enable,
@@ -3951,6 +3961,17 @@ int msm_venc_set_rotation(struct msm_vidc_inst *inst)
 		vpe_rotation.rotation = HFI_ROTATE_270;
 
 	vpe_rotation.flip = v4l2_to_hfi_flip(inst);
+
+	/*
+	 * Tier-2: skip NONE/NONE on AR50; explicit rotation or
+	 * flip still goes through. Static flag stays false.
+	 */
+	if (vpe_rotation.rotation == HFI_ROTATE_NONE &&
+	    vpe_rotation.flip == HFI_FLIP_NONE &&
+	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50) {
+		inst->static_rotation_flip_enabled = false;
+		return 0;
+	}
 
 	s_vpr_h(inst->sid, "Set rotation = %d, flip = %d\n",
 			vpe_rotation.rotation, vpe_rotation.flip);
@@ -4467,8 +4488,13 @@ int msm_venc_set_blur_resolution(struct msm_vidc_inst *inst)
 	 * the HAL. On AR50 skip the unrequested 0x0 default; explicit
 	 * blur values (0x1/0x2/dimensions) still go through.
 	 */
-	if (!ctrl->val &&
-	    inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
+	/*
+	 * Tier-2: even the explicit 0x2 disable-blur value makes
+	 * Kona send BLUR_FRAME_SIZE with the input dimensions.
+	 * That property is Kona-generation; msmnile never sent it
+	 * to AR50. Skip it entirely on AR50.
+	 */
+	if (inst->core->platform_data->vpu_ver == VPU_VERSION_AR50)
 		return 0;
 
 	frame_sz.buffer_type = HFI_BUFFER_INPUT;
