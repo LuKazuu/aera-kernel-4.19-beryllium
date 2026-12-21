@@ -293,20 +293,9 @@ int msm_vidc_reqbufs(void *instance, struct v4l2_requestbuffers *b)
 		return -EINVAL;
 	}
 
-	if (inst->session_type == MSM_VIDC_ENCODER)
-		s_vpr_e(inst->sid,
-			"AERA_VIDC_DIAG3 reqbufs in: type %u count %u memory %u q_num_buffers %u q_memory %u streaming %u\n",
-			b->type, b->count, b->memory,
-			q->vb2_bufq.num_buffers, q->vb2_bufq.memory,
-			q->vb2_bufq.streaming);
 	mutex_lock(&q->lock);
 	rc = vb2_reqbufs(&q->vb2_bufq, b);
 	mutex_unlock(&q->lock);
-	if (inst->session_type == MSM_VIDC_ENCODER)
-		s_vpr_e(inst->sid,
-			"AERA_VIDC_DIAG3 reqbufs out: type %u rc %d count %u q_num_buffers %u q_memory %u\n",
-			b->type, rc, b->count,
-			q->vb2_bufq.num_buffers, q->vb2_bufq.memory);
 
 	if (rc)
 		s_vpr_e(inst->sid, "Failed to get reqbufs, %d\n", rc);
@@ -385,10 +374,6 @@ int msm_vidc_qbuf(void *instance, struct v4l2_buffer *b)
 	u32 cr = 0;
 
 	if (!inst || !inst->core || !b || !valid_v4l2_buffer(b, inst)) {
-		if (inst && b && inst->session_type == MSM_VIDC_ENCODER)
-			s_vpr_e(inst->sid,
-				"AERA_VIDC_DIAG3 qbuf invalid: type %u index %u memory %u length %u\n",
-				b->type, b->index, b->memory, b->length);
 		d_vpr_e("%s: invalid params %pK %pK\n", __func__, inst, b);
 		return -EINVAL;
 	}
@@ -449,24 +434,6 @@ int msm_vidc_qbuf(void *instance, struct v4l2_buffer *b)
 		&& b->type == INPUT_MPLANE)
 		b->flags |= V4L2_BUF_FLAG_PERF_MODE;
 
-	if (inst->session_type == MSM_VIDC_ENCODER) {
-		struct vb2_buffer *vb = NULL;
-
-		if (b->index < q->vb2_bufq.num_buffers)
-			vb = q->vb2_bufq.bufs[b->index];
-		s_vpr_e(inst->sid,
-			"AERA_VIDC_DIAG3 qbuf in: type %u index %u memory %u length %u plane0_len %u bytesused %u data_offset %u fd %d q_num_buffers %u q_memory %u streaming %u start_called %u vb_state %d vb_num_planes %u vb_min_len0 %u vb_len0 %u\n",
-			b->type, b->index, b->memory, b->length,
-			b->m.planes[0].length, b->m.planes[0].bytesused,
-			b->m.planes[0].data_offset, b->m.planes[0].m.fd,
-			q->vb2_bufq.num_buffers, q->vb2_bufq.memory,
-			q->vb2_bufq.streaming,
-			q->vb2_bufq.start_streaming_called,
-			vb ? (int)vb->state : -1,
-			vb ? vb->num_planes : 0,
-			vb ? vb->planes[0].min_length : 0,
-			vb ? vb->planes[0].length : 0);
-	}
 	rc = vb2_qbuf(&q->vb2_bufq, b);
 	if (rc)
 		s_vpr_e(inst->sid, "Failed to qbuf, %d\n", rc);
@@ -543,19 +510,9 @@ int msm_vidc_streamon(void *instance, enum v4l2_buf_type i)
 		return -EINVAL;
 	}
 	s_vpr_h(inst->sid, "Calling streamon\n");
-	if (inst->session_type == MSM_VIDC_ENCODER)
-		s_vpr_e(inst->sid,
-			"AERA_VIDC_DIAG3 streamon in: type %u q_num_buffers %u q_memory %u streaming %u queued %u\n",
-			i, q->vb2_bufq.num_buffers, q->vb2_bufq.memory,
-			q->vb2_bufq.streaming, q->vb2_bufq.queued_count);
 	mutex_lock(&q->lock);
 	rc = vb2_streamon(&q->vb2_bufq, i);
 	mutex_unlock(&q->lock);
-	if (inst->session_type == MSM_VIDC_ENCODER)
-		s_vpr_e(inst->sid,
-			"AERA_VIDC_DIAG3 streamon out: type %u rc %d streaming %u start_called %u\n",
-			i, rc, q->vb2_bufq.streaming,
-			q->vb2_bufq.start_streaming_called);
 	if (rc) {
 		s_vpr_e(inst->sid, "streamon failed on port: %d\n", i);
 		msm_comm_kill_session(inst);
@@ -753,11 +710,6 @@ static int msm_vidc_queue_setup(struct vb2_queue *q,
 	s_vpr_h(inst->sid,
 		"queue_setup:type %d num_buffers %d num_planes %d sizes[0] %d sizes[1] %d\n",
 		q->type, *num_buffers, *num_planes, sizes[0], sizes[1]);
-	if (inst->session_type == MSM_VIDC_ENCODER)
-		s_vpr_e(inst->sid,
-			"AERA_VIDC_DIAG3 queue_setup: type %d num_buffers %u num_planes %u sizes0 %u sizes1 %u\n",
-			q->type, *num_buffers, *num_planes,
-			sizes[0], sizes[1]);
 	return rc;
 }
 
