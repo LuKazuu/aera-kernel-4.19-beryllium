@@ -1242,7 +1242,9 @@ int msm_venc_enum_fmt(struct msm_vidc_inst *inst, struct v4l2_fmtdesc *f)
 				sizeof(f->description));
 		f->pixelformat = fmt_desc->fourcc;
 	} else {
-		s_vpr_h(inst->sid, "No more formats found\n");
+		s_vpr_e(inst->sid,
+			"AERA_VIDC_DIAG enum_fmt fail: type=%d index=%u rc=%d\n",
+			f->type, f->index, -EINVAL);
 		rc = -EINVAL;
 	}
 	return rc;
@@ -1321,8 +1323,14 @@ int msm_venc_s_fmt(struct msm_vidc_inst *inst, struct v4l2_format *f)
 			ARRAY_SIZE(venc_output_formats),
 			f->fmt.pix_mp.pixelformat, inst->sid);
 		if (!fmt_desc) {
-			s_vpr_e(inst->sid, "Invalid fmt set : %x\n",
-				f->fmt.pix_mp.pixelformat);
+			s_vpr_e(inst->sid,
+				"Invalid fmt set : %x AERA_VIDC_DIAG s_fmt: type=%d w=%u h=%u "
+				"planes=%u size0=%u stride0=%u\n",
+				f->fmt.pix_mp.pixelformat, f->type,
+				f->fmt.pix_mp.width, f->fmt.pix_mp.height,
+				f->fmt.pix_mp.num_planes,
+				f->fmt.pix_mp.plane_fmt[0].sizeimage,
+				f->fmt.pix_mp.plane_fmt[0].bytesperline);
 			return -EINVAL;
 		}
 		strlcpy(fmt->name, fmt_desc->name, sizeof(fmt->name));
@@ -1372,8 +1380,14 @@ int msm_venc_s_fmt(struct msm_vidc_inst *inst, struct v4l2_format *f)
 			ARRAY_SIZE(venc_input_formats),
 			f->fmt.pix_mp.pixelformat, inst->sid);
 		if (!fmt_desc) {
-			s_vpr_e(inst->sid, "Invalid fmt set : %x\n",
-				f->fmt.pix_mp.pixelformat);
+			s_vpr_e(inst->sid,
+				"Invalid fmt set : %x AERA_VIDC_DIAG s_fmt: type=%d w=%u h=%u "
+				"planes=%u size0=%u stride0=%u\n",
+				f->fmt.pix_mp.pixelformat, f->type,
+				f->fmt.pix_mp.width, f->fmt.pix_mp.height,
+				f->fmt.pix_mp.num_planes,
+				f->fmt.pix_mp.plane_fmt[0].sizeimage,
+				f->fmt.pix_mp.plane_fmt[0].bytesperline);
 			return -EINVAL;
 		}
 		strlcpy(fmt->name, fmt_desc->name, sizeof(fmt->name));
@@ -1423,8 +1437,12 @@ int msm_venc_s_fmt(struct msm_vidc_inst *inst, struct v4l2_format *f)
 
 		memcpy(f, &fmt->v4l2_fmt, sizeof(struct v4l2_format));
 	} else {
-		s_vpr_e(inst->sid, "%s: Unsupported buf type: %d\n",
-			__func__, f->type);
+		s_vpr_e(inst->sid,
+			"%s: Unsupported buf type: %d AERA_VIDC_DIAG s_fmt: "
+			"fmt=%#x w=%u h=%u planes=%u\n",
+			__func__, f->type, f->fmt.pix_mp.pixelformat,
+			f->fmt.pix_mp.width, f->fmt.pix_mp.height,
+			f->fmt.pix_mp.num_planes);
 		rc = -EINVAL;
 		goto exit;
 	}
