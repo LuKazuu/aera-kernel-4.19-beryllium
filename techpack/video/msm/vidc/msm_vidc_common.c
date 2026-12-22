@@ -4434,6 +4434,25 @@ static void populate_frame_data(struct vidc_frame_data *data,
 	if (vb->type == INPUT_MPLANE) {
 		data->buffer_type = HAL_BUFFER_INPUT;
 		data->filled_len = vb->planes[0].bytesused;
+		/*
+		 * AR50 encoder NV12_UBWC: HAL reports bytesused as the
+		 * whole gralloc surface (4067328 at 1080x2246), larger
+		 * than the progressive frame+metadata layout the
+		 * firmware expects (VENUS_BUFFER_SIZE_USED, 3977216).
+		 * Report the used size in the ETB instead; alloc_len
+		 * still carries the real surface size. Only ever
+		 * shrink filled_len, never grow it past bytesused.
+		 */
+		if (inst->session_type == MSM_VIDC_ENCODER &&
+		    inst->core->platform_data->vpu_ver ==
+		    VPU_VERSION_AR50 &&
+		    inst->fmts[INPUT_PORT].v4l2_fmt.fmt.pix_mp.pixelformat ==
+		    V4L2_PIX_FMT_NV12_UBWC) {
+			u32 used = msm_vidc_calculate_enc_input_frame_size(inst);
+
+			if (used && data->filled_len > used)
+				data->filled_len = used;
+		}
 		data->offset = vb->planes[0].data_offset;
 
 		if (vbuf->flags & V4L2_BUF_FLAG_EOS)
