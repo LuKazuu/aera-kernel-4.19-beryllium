@@ -1718,7 +1718,35 @@ static u32 get_core_load(struct msm_vidc_core *core,
 
 int msm_vidc_decide_core_and_power_mode_ar50lt(struct msm_vidc_inst *inst)
 {
+	struct hfi_videocores_usage_type pdata;
+	int rc = 0;
+
 	inst->clk_data.core_id = VIDC_CORE_ID_1;
+
+	/*
+	 * SDM845 (AR50) firmware from the msmnile era expects an explicit
+	 * per-session video core enable mask; msmnile always sends
+	 * HAL_PARAM_VIDEO_CORES_USAGE here. Kona never sends it, so encoder
+	 * sessions on AR50 run without the setting the firmware validates
+	 * when the first ETB/FTB pair lands. Send mask = core_id for
+	 * encoder sessions on AR50 only; decoder and other Venus
+	 * generations keep the stub behaviour.
+	 */
+	if (!inst->core || !inst->core->device ||
+	    inst->core->platform_data->vpu_ver != VPU_VERSION_AR50 ||
+	    inst->session_type != MSM_VIDC_ENCODER)
+		return 0;
+
+	pdata.video_core_enable_mask = inst->clk_data.core_id;
+	rc = call_hfi_op(inst->core->device, session_set_property,
+			(void *)inst->session,
+			HFI_PROPERTY_CONFIG_VIDEOCORES_USAGE,
+			(void *)&pdata, sizeof(pdata));
+	if (rc)
+		s_vpr_e(inst->sid,
+			"Failed to configure video cores usage\n");
+
+	/* Non-fatal, same as msmnile: log and let the session proceed. */
 	return 0;
 }
 
